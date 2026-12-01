@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Жилой комплекс — выбор квартиры</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:#0a0e14;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1a1f24}
+#map{position:fixed;inset:0}
+#wi{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;background:center/cover no-repeat;transition:opacity .4s}
+#wf{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;
+  border:18px solid #1a1c1e;border-bottom-width:58px;border-radius:14px;
+  box-shadow:inset 0 0 120px rgba(0,0,0,.45),inset 0 0 0 2px #3a3d42,0 0 40px rgba(0,0,0,.6);
+  background:linear-gradient(125deg,rgba(255,255,255,.12),rgba(255,255,255,0) 45%)}
+#wf:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#1a1c1e;box-shadow:0 0 8px rgba(0,0,0,.5)}
+#tint{position:fixed;inset:0;pointer-events:none;z-index:1;transition:background .5s ease}
+#panel{position:fixed;left:14px;top:14px;bottom:14px;width:360px;max-width:calc(100% - 28px);
+  background:rgba(255,255,255,.97);backdrop-filter:blur(12px);border-radius:16px;
+  box-shadow:0 8px 32px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.12);padding:18px;overflow:auto;z-index:3;
+  border:1px solid rgba(255,255,255,.6)}
+h1,h2{margin:0;font-size:20px;font-weight:650;letter-spacing:-.02em}
+.mut{color:#6b767d;font-size:13px}
+.row{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;color:inherit;font:inherit;border:0;
+  border-top:1px solid #e8ebed;padding:12px 6px;cursor:pointer;border-radius:8px;transition:background .15s}
+.row:hover{background:#f0f3f5}
+.btn{display:block;width:100%;margin-top:10px;padding:11px;border-radius:10px;border:1px solid #e0e4e7;
+  background:#fff;color:inherit;font:inherit;font-weight:550;text-align:center;cursor:pointer;transition:all .15s}
+.btn:hover{background:#f5f7f8;border-color:#cfd4d8}
+.btn.m{background:#111827;border-color:#111827;color:#fff}
+.btn.m:hover{background:#1f2937}
+.g{display:flex;gap:8px}.g .btn{margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;margin:0 6px 6px 0;border:1px solid #e3e6e8;
+  border-radius:20px;background:#fff;font:inherit;font-size:13px;cursor:pointer;transition:all .15s}
+.chip:hover{border-color:#c5c9cd}
+.chip i{width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.06)}
+.chip.off{opacity:.38;filter:grayscale(.3)}
+#top{position:fixed;right:14px;top:14px;z-index:3;display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+#top .bx{background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-radius:12px;
+  box-shadow:0 4px 16px rgba(0,0,0,.18);padding:8px 12px;border:1px solid rgba(255,255,255,.7)}
+#top button{border:0;background:none;font:550 13px system-ui,sans-serif;padding:4px 10px;cursor:pointer;border-radius:7px;transition:all .15s}
+#top button.on{background:#111827;color:#fff}
+#tm{width:210px;display:block;accent-color:#3b82f6}
+button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+.price{font-size:24px;font-weight:700;letter-spacing:-.03em;margin:6px 0 2px}
+.status-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:20px;font-size:13px;font-weight:500}
+@media(max-width:600px){
+  #panel{top:auto;height:46%;left:8px;right:8px;width:auto;max-width:none;border-radius:16px 16px 0 0}
+  #top{bottom:calc(46% + 12px);top:auto;flex-direction:row;align-items:flex-end;right:8px}
+  #tm{width:130px}
+}
+</style></head><body>
+<div id="map"></div><div id="tint"></div><div id="wi"></div><div id="wf"></div>
+<div id="top">
+  <div class="bx"><button id="m1">Схема</button><button id="m2" class="on">Спутник</button></div>
+  <div class="bx"><div class="mut" id="tl">День</div><input id="tm" type="range" min="0" max="100" value="50" aria-label="Время суток"></div>
+</div>
+<aside id="panel"></aside>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+window.THREE = THREE;
+window.GLTFLoader = GLTFLoader;
+</script>
+<script>
+/* ===== НАСТРОЙКИ КОМПЛЕКСА (меняйте под клиента) ===== */
+const NAME='ЖК «Пример»';
+const TW=[
+  {id:'A',c:[71.4262,51.1318],w:36,d:27,rot:18,fl:28},
+  {id:'B',c:[71.4294,51.1298],w:29,d:25,rot:32,fl:20},
+  {id:'C',c:[71.4228,51.1296],w:32,d:32,rot:8,fl:34}
+];
+const VIEW={center:[71.4262,51.1308],zoom:16.2,pitch:62,bearing:-35};
+/* ====================================================== */
+
+const M=111320;
+const ST={free:'#38bdf8',res:'#facc15',sold:'#f43f5e'};
+const ST_NIGHT={free:'#7dd3fc',res:'#fde047',sold:'#fb7185'};
+const LBL={free:'Свободна',res:'Забронирована',sold:'Продана'};
+
+let seed=11;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+
+function pt(t,x,y){
+  const r=t.rot*Math.PI/180,X=x*Math.cos(r)+y*Math.sin(r),Y=-x*Math.sin(r)+y*Math.cos(r);
+  return[t.c[0]+X/(M*Math.cos(t.c[1]*Math.PI/180)),t.c[1]+Y/M];
+}
+const poly=(t,a,b,c,d)=>({type:'Polygon',coordinates:[[pt(t,a,b),pt(t,c,b),pt(t,c,d),pt(t,a,d),pt(t,a,b)]]});
+
+/* Более живой силуэт: ступенчатые башни + небольшие сдвиги */
+function floorScale(f, total){
+  // нижние этажи полные, выше — ступенчатые отступы
+  if(f <= 4) return 1.0;
+  if(f <= Math.floor(total*0.45)) return 0.94;
+  if(f <= Math.floor(total*0.7)) return 0.82;
+  if(f <= Math.floor(total*0.88)) return 0.70;
+  return 0.56;
+}
+
+const U=[],SL=[];
+TW.forEach(t=>{
+  for(let f=1;f<=t.fl;f++){
+    const b=(f-1)*3.15;
+    const sc=floorScale(f,t.fl);
+    const w=t.w*sc, d=t.d*sc;
+    // небольшой сдвиг верхних объёмов (чтобы не было идеального прямоугольника)
+    const shiftX = (f>12 ? (f%3-1)*1.4 : 0) + (f>20 ? 0.8 : 0);
+    const shiftY = (f>16 ? ((f+1)%3-1)*1.1 : 0);
+
+    // плита этажа (чуть больше объёма квартиры)
+    SL.push({
+      type:'Feature',
+      geometry:poly(t, -w/2-1.6+shiftX, -d/2-1.6+shiftY, w/2+1.6+shiftX, d/2+1.6+shiftY),
+      properties:{b:b+2.9, h:b+3.25}
+    });
+
+    // 4 квартиры на этаже
+    [[1,1],[1,-1],[-1,-1],[-1,1]].forEach((s,q)=>{
+      const rooms=1+((f*3+q*5+t.fl)%4);
+      const area=Math.round(28+rooms*13.5+(q%2)*6+rnd()*5);
+      const r=rnd();
+      const xs=s[0]>0 ? [0.4+shiftX, w/2-0.35+shiftX] : [-w/2+0.35+shiftX, -0.4+shiftX];
+      const ys=s[1]>0 ? [0.4+shiftY, d/2-0.35+shiftY] : [-d/2+0.35+shiftY, -0.4+shiftY];
+      U.push({
+        type:'Feature',
+        geometry:poly(t,xs[0],ys[0],xs[1],ys[1]),
+        properties:{
+          id:`${t.id}-${f}-${q+1}`,tw:t.id,f,rooms,area,
+          price:Math.round(area*(790000+f*7200)/10000)*10000,
+          st:r<.47?'free':r<.67?'res':'sold',
+          b,h:b+2.95,
+          ob:(45+90*q+t.rot)%360
+        }
+      });
+    });
+  }
+});
+
+const stat=t=>{
+  const u=U.filter(x=>x.properties.tw==t.id);
+  return{n:u.length,free:u.filter(x=>x.properties.st=='free').length};
+};
+
+const LIB='https://tiles.openfreemap.org/styles/liberty';
+const sat={
+  version:8,
+  sources:{
+    s:{
+      type:'raster',tileSize:256,maxzoom:19,
+      attribution:'Imagery © Esri',
+      tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}']
+    }
+  },
+  layers:[{id:'s',type:'raster',source:'s'}]
+};
+
+const map=new maplibregl.Map({
+  container:'map',
+  style:sat,
+  ...VIEW,
+  maxPitch:85,
+  minZoom:11,
+  maxBounds:[[71.15,50.95],[71.75,51.30]],
+  antialias:true,
+  canvasContextAttributes:{antialias:true}
+});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
+
+let selId='',show={free:1,res:1,sold:1},WIN={on:false},isNight=false;
+
+function getColorExpr(){
+  // ночью свободные квартиры светятся ярче
+  const freeC=isNight?ST_NIGHT.free:ST.free;
+  const resC=isNight?ST_NIGHT.res:ST.res;
+  const soldC=isNight?ST_NIGHT.sold:ST.sold;
+  return ['case',
+    ['==',['get','id'],selId],'#ffffff',
+    ['match',['get','st'],'free',freeC,'res',resC,soldC]
+  ];
+}
+
+const flt=()=>['in',['get','st'],['literal',Object.keys(show).filter(k=>show[k])]];
+
+function addAll(){
+  if(map.getLayer('building-3d'))map.removeLayer('building-3d');
+  if(!map.getSource('omt'))map.addSource('omt',{type:'vector',url:'https://tiles.openfreemap.org/planet'});
+  
+  // окружающие здания — более тёплый и современный вид
+  if(!map.getLayer('b3d'))map.addLayer({
+    id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:13,
+    paint:{
+      'fill-extrusion-color':[
+        'case',
+        ['>',['coalesce',['get','render_height'],6],80],'#8bb8d4',
+        ['match',['%',['round',['coalesce',['get','render_height'],6]],5],
+          0,'#f5efe6',1,'#ebe0d4',2,'#e4d4c4',3,'#f0e6e0',4,'#e8eef1','#efe6d8']
+      ],
+      'fill-extrusion-height':['coalesce',['get','render_height'],6],
+      'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
+      'fill-extrusion-opacity':.92,
+      'fill-extrusion-vertical-gradient':true
+    }
+  });
+
+  if(!map.getSource('cxs')){
+    map.addSource('cxs',{type:'geojson',data:{type:'FeatureCollection',features:SL}});
+    map.addSource('cxu',{type:'geojson',data:{type:'FeatureCollection',features:U}});
+    
+    // плиты — почти прозрачные (визуал дают 3D-модели)
+    map.addLayer({
+      id:'cx-slab',type:'fill-extrusion',source:'cxs',
+      paint:{
+        'fill-extrusion-color':'#f1efe9',
+        'fill-extrusion-height':['get','h'],
+        'fill-extrusion-base':['get','b'],
+        'fill-extrusion-opacity':0.15,
+        'fill-extrusion-vertical-gradient':true
+      }
+    });
+    
+    // квартиры — полупрозрачные цветные объёмы для выбора статуса
+    map.addLayer({
+      id:'cx-unit',type:'fill-extrusion',source:'cxu',filter:flt(),
+      paint:{
+        'fill-extrusion-color':getColorExpr(),
+        'fill-extrusion-height':['get','h'],
+        'fill-extrusion-base':['get','b'],
+        'fill-extrusion-opacity':0.55,
+        'fill-extrusion-vertical-gradient':true
+      }
+    });
+  }
+  light(+tm.value);
+  if(!map.getLayer('3d-towers')) addThreeTowers();
+}
+
+map.on('style.load',addAll);
+map.on('click','cx-unit',e=>{if(!WIN.on)unit(e.features[0].properties)});
+map.on('mouseenter','cx-unit',()=>map.getCanvas().style.cursor='pointer');
+map.on('mouseleave','cx-unit',()=>map.getCanvas().style.cursor='');
+
+const P=document.getElementById('panel');
+const mln=n=>(n/1e6).toFixed(1).replace('.',',')+' млн ₸';
+const $=id=>document.getElementById(id);
+
+function sel(id){
+  selId=id;
+  if(map.getLayer('cx-unit'))map.setPaintProperty('cx-unit','fill-extrusion-color',getColorExpr());
+}
+
+function legend(){
+  return Object.keys(ST).map(k=>`
+    <button class="chip ${show[k]?'':'off'}" data-k="${k}">
+      <i style="background:${ST[k]}"></i>${LBL[k]}
+    </button>`).join('');
+}
+
+function wireLegend(){
+  P.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+    show[b.dataset.k]^=1;
+    b.classList.toggle('off');
+    map.setFilter('cx-unit',flt());
+  });
+}
+
+function home(){
+  exitWin();sel('');
+  map.flyTo({...VIEW,duration:2200});
+  P.innerHTML=`
+    <div style="margin-bottom:14px">
+      <h1>${NAME}</h1>
+      <div class="mut" style="margin-top:4px">Нажмите на башню или на квартиру. Цвет показывает статус.</div>
+    </div>
+    ${legend()}
+    <div style="margin-top:8px">`+
+    TW.map(t=>{
+      const s=stat(t);
+      return `<button class="row" data-t="${t.id}">
+        <span><b>Башня ${t.id}</b><br><span class="mut">${t.fl} этажей</span></span>
+        <b style="color:#0ea5e9">свободно ${s.free} из ${s.n}</b>
+      </button>`;
+    }).join('')+`</div>`;
+  wireLegend();
+  P.querySelectorAll('.row').forEach(b=>b.onclick=()=>tower(TW.find(t=>t.id==b.dataset.t)));
+}
+
+function tower(t){
+  exitWin();sel('');
+  map.flyTo({center:t.c,zoom:18.3,pitch:66,bearing:map.getBearing(),duration:2200});
+  P.innerHTML=`
+    <button class="btn" id="b0" style="margin:0 0 14px">← Весь комплекс</button>
+    <h2>Башня ${t.id}</h2>
+    <div class="mut" style="margin:3px 0 12px">${t.fl} этажей · нажмите на квартиру на фасаде</div>
+    ${legend()}`;
+  $('b0').onclick=home;
+  wireLegend();
+}
+
+function plan(r){
+  const b=r-1,rw=110/Math.max(b,1);
+  let s=`<svg viewBox="0 0 220 150" style="width:100%;margin-top:12px;background:#f4f6f7;border-radius:10px;border:1px solid #e8ebed">
+    <g fill="none" stroke="#1f2937" stroke-width="1.8">
+      <rect x="8" y="8" width="204" height="134" rx="2"/>
+      <line x1="112" y1="8" x2="112" y2="142"/>`;
+  for(let i=1;i<b;i++)s+=`<line x1="112" y1="${8+i*(100/b)}" x2="212" y2="${8+i*(100/b)}"/>`;
+  s+=`<line x1="112" y1="112" x2="212" y2="112"/></g>
+    <g font-size="10" fill="#6b7280" text-anchor="middle" font-family="system-ui">
+      <text x="60" y="78">Гостиная-кухня</text>
+      <text x="162" y="130">С/у</text>`;
+  for(let i=0;i<b;i++)s+=`<text x="162" y="${8+i*(100/b)+(50/b)+4}">Спальня</text>`;
+  return s+(b==0?'<text x="162" y="70">Зона сна</text>':'')+'</g></svg>';
+}
+
+function unit(p){
+  sel(p.id);
+  const t=TW.find(x=>x.id==p.tw);
+  P.innerHTML=`
+    <button class="btn" id="b0" style="margin:0 0 14px">← Башня ${t.id}</button>
+    <h2>Квартира ${p.id.replace(/-/g,'-')}</h2>
+    <div class="mut" style="margin-top:3px">${p.rooms}-комн. · ${p.area} м² · этаж ${p.f} из ${t.fl}</div>
+    <div style="margin:10px 0 6px">
+      <span class="status-badge" style="background:${ST[p.st]}22;color:${ST[p.st]};border:1px solid ${ST[p.st]}44">
+        <i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ST[p.st]}"></i>
+        ${LBL[p.st]}
+      </span>
+    </div>
+    <div class="price">${mln(p.price)}</div>
+    ${plan(p.rooms)}
+    <div class="mut" style="margin-top:8px">Схема планировки условная. Здесь будет настоящая планировка от застройщика.</div>
+    <button class="btn m" id="wv" style="margin-top:14px">Вид из окна</button>
+    <div id="wc"></div>`;
+  $('b0').onclick=()=>tower(t);
+  $('wv').onclick=()=>enterWin(p,t);
+}
+
+/* ===== вид из окна ===== */
+const HND=['dragPan','scrollZoom','dragRotate','touchZoomRotate','touchPitch','keyboard','doubleClickZoom'];
+
+function putCam(){
+  const h=WIN.fl*3.2-1.2;
+  const la=WIN.c[1]*Math.PI/180;
+  const H=map.getCanvas().clientHeight;
+  const Pt=78;
+  const k=Math.PI/180;
+  const z=Math.min(21.8,Math.log2(78271.517*Math.cos(la)/(h/(1.55*H*Math.cos(Pt*k)))));
+  const D=1.55*H*78271.517*Math.cos(la)/Math.pow(2,z);
+  const ox=WIN.out*Math.sin(WIN.pb*k)+D*Math.sin(WIN.vb*k);
+  const oy=WIN.out*Math.cos(WIN.pb*k)+D*Math.cos(WIN.vb*k);
+  map.jumpTo({
+    center:[WIN.c[0]+ox/(M*Math.cos(la)),WIN.c[1]+oy/M],
+    zoom:z,pitch:Pt,bearing:WIN.vb
+  });
+}
+
+function exitWin(){
+  if(!WIN.on)return;
+  WIN.on=false;
+  $('wf').style.display='none';
+  $('wi').style.display='none';
+  HND.forEach(k=>map[k].enable());
+}
+
+const IMG={
+  hero:'img/hero.jpg',
+  win:{
+    low:['img/win-low-1.jpg','img/win-low-2.jpg','img/win-low-3.jpg'],
+    mid:['img/win-mid-1.jpg','img/win-mid-2.jpg','img/win-mid-3.jpg'],
+    high:['img/win-high-1.jpg','img/win-high-2.jpg','img/win-high-3.jpg']
+  }
+};
+
+function showImg(i){
+  const g=WIN.fl<=9?'low':WIN.fl<=20?'mid':'high';
+  const src=(IMG.win[g]||[])[i];
+  if(!src)return;
+  const im=new Image();
+  im.onload=()=>{
+    if(!WIN.on)return;
+    WIN.img=true;
+    $('wi').style.backgroundImage=`url(${src})`;
+    $('wi').style.display='block';
+  };
+  im.src=src;
+}
+
+function enterWin(p,t){
+  WIN={on:true,c:t.c,fl:p.f,pb:p.ob,vb:p.ob,out:Math.hypot(t.w,t.d)/2+3};
+  HND.forEach(k=>map[k].disable());
+  $('wf').style.display='block';
+  map.flyTo({center:t.c,zoom:17.6,pitch:58,duration:1400});
+  map.once('moveend',()=>{if(WIN.on&&!WIN.img)putCam()});
+  showImg(0);
+  $('wc').innerHTML=`
+    <div class="mut" style="margin-top:14px">Вид из окна, этаж ${p.f}. Тяните карту, чтобы осмотреться.</div>
+    <div class="g">
+      <button class="btn" data-v="0">Вид 1</button>
+      <button class="btn" data-v="-55">Вид 2</button>
+      <button class="btn" data-v="55">Вид 3</button>
+    </div>
+    <button class="btn" id="wx">Назад к квартире</button>`;
+  $('wc').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
+    const v=+b.dataset.v;
+    if(WIN.img)showImg(v==0?0:v<0?1:2);
+    else{WIN.vb=WIN.pb+v;putCam()}
+  });
+  $('wx').onclick=()=>{
+    exitWin();
+    map.flyTo({center:t.c,zoom:18.3,pitch:66,duration:1400});
+    $('wc').innerHTML='';
+  };
+}
+
+{let x0=null;
+  const cv=map.getCanvas();
+  cv.addEventListener('pointerdown',e=>{if(WIN.on)x0=e.clientX});
+  addEventListener('pointerup',()=>x0=null);
+  cv.addEventListener('pointermove',e=>{
+    if(WIN.on&&x0!==null){
+      WIN.vb-=(e.clientX-x0)*.28;
+      x0=e.clientX;
+      putCam();
+    }
+  });
+}
+
+/* ===== время суток — более драматичное ===== */
+const tm=$('tm'),tint=$('tint');
+const KF=[
+  [0,  [6,10,28,.72],'Ночь'],
+  [18, [255,130,60,.38],'Рассвет'],
+  [42, [255,255,255,0],'День'],
+  [72, [255,110,55,.42],'Закат'],
+  [100,[6,10,28,.72],'Ночь']
+];
+
+function light(v){
+  let a=KF[0],b=KF[1];
+  for(let i=1;i<KF.length;i++)if(v<=KF[i][0]){a=KF[i-1];b=KF[i];break}
+  const f=(v-a[0])/(b[0]-a[0]||1);
+  const c=a[1].map((x,i)=>x+(b[1][i]-x)*f);
+  tint.style.background=`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${c[3]})`;
+  $('tl').textContent=(f<.5?a:b)[2];
+  
+  isNight=v<22||v>82;
+  
+  if(map.isStyleLoaded()){
+    // более выразительный свет
+    const intensity=isNight?0.55:0.38;
+    const az=90+v*1.9;
+    map.setLight({
+      anchor:'viewport',
+      color:isNight?'#a5c8ff':'#ffffff',
+      intensity,
+      position:[1.25,az,isNight?55:38]
+    });
+    
+    // обновляем цвета квартир
+    if(map.getLayer('cx-unit')){
+      map.setPaintProperty('cx-unit','fill-extrusion-color',getColorExpr());
+      map.setPaintProperty('cx-unit','fill-extrusion-opacity',isNight?0.72:0.55);
+    }
+  }
+}
+tm.oninput=()=>light(+tm.value);
+
+/* ===== 3D-модели башен (Three.js) ===== */
+const MODEL_URLS = [
+  'https://vinish-models.pages.dev/skyscrapers/residential-tower.glb', // с балконами
+  'https://vinish-models.pages.dev/skyscrapers/glass-office-tower.glb',
+  'https://vinish-models.pages.dev/skyscrapers/concrete-tower.glb'
+];
+
+function addThreeTowers(){
+  // ждём загрузки Three.js (модуль)
+  if(typeof THREE === 'undefined' || typeof GLTFLoader === 'undefined'){
+    setTimeout(addThreeTowers, 80);
+    return;
+  }
+  if(map.getLayer('3d-towers')) return;
+
+  const layer = {
+    id: '3d-towers',
+    type: 'custom',
+    renderingMode: '3d',
+    onAdd(map, gl){
+      this.map = map;
+      this.camera = new THREE.Camera();
+      this.scene = new THREE.Scene();
+
+      const amb = new THREE.AmbientLight(0xffffff, 0.7);
+      this.scene.add(amb);
+      const dir = new THREE.DirectionalLight(0xffffff, 0.95);
+      dir.position.set(60, 100, 40);
+      this.scene.add(dir);
+      const dir2 = new THREE.DirectionalLight(0xb0d0ff, 0.4);
+      dir2.position.set(-50, 50, -70);
+      this.scene.add(dir2);
+
+      this.renderer = new THREE.WebGLRenderer({
+        canvas: map.getCanvas(),
+        context: gl,
+        antialias: true
+      });
+      this.renderer.autoClear = false;
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      this.models = [];
+      const loader = new GLTFLoader();
+
+      // модели в метрах. Подгоняем масштаб под наши этажи
+      const scales = [0.78, 0.68, 0.88];
+      const rotations = [TW[0].rot * Math.PI/180, TW[1].rot * Math.PI/180, TW[2].rot * Math.PI/180];
+
+      TW.forEach((t, i) => {
+        const url = MODEL_URLS[i % MODEL_URLS.length];
+        loader.load(url, (gltf) => {
+          const model = gltf.scene.clone();
+          model.traverse(c => {
+            if(c.isMesh){
+              c.castShadow = true;
+              c.receiveShadow = true;
+              if(c.material) c.material.side = THREE.DoubleSide;
+            }
+          });
+          const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
+          const meter = mc.meterInMercatorCoordinateUnits();
+          const s = meter * scales[i];
+          model.scale.set(s, s, s);
+          model.position.set(mc.x, mc.y, mc.z);
+          // модели +Y up → в mercator Z вверх
+          model.rotation.set(Math.PI/2, rotations[i], 0);
+          this.scene.add(model);
+          this.models.push(model);
+          map.triggerRepaint();
+        }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
+      });
+    },
+    render(gl, matrix){
+      const m = new THREE.Matrix4().fromArray(matrix);
+      this.camera.projectionMatrix = m;
+      this.renderer.resetState();
+      this.renderer.render(this.scene, this.camera);
+      this.map.triggerRepaint();
+    }
+  };
+
+  map.addLayer(layer);
+}
+
+/* стиль карты */
+const m1=$('m1'),m2=$('m2');
+function setStyle(s,a,b){
+  a.classList.add('on');b.classList.remove('on');
+  const st={c:map.getCenter(),z:map.getZoom(),p:map.getPitch(),b:map.getBearing()};
+  map.setStyle(s);
+  map.once('style.load',()=>map.jumpTo({center:st.c,zoom:st.z,pitch:st.p,bearing:st.b}));
+}
+m1.onclick=()=>setStyle(LIB,m1,m2);
+m2.onclick=()=>setStyle(sat,m2,m1);
+
+home();
+</script></body></html>
