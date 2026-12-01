@@ -58,7 +58,20 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 </div>
 <aside id="panel"></aside>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+window.THREE = THREE;
+window.GLTFLoader = GLTFLoader;
+</script>
 <script>
 /* ===== НАСТРОЙКИ КОМПЛЕКСА (меняйте под клиента) ===== */
 const NAME='ЖК «Пример»';
@@ -203,28 +216,6 @@ function addAll(){
     }
   });
 
-  // Стабильные вертикальные объёмы башен: основание строго на уровне земли.
-  const towerFeatures = TW.map(t => ({
-    type:'Feature',
-    geometry:poly(t,-t.w/2,-t.d/2,t.w/2,t.d/2),
-    properties:{id:t.id,height:t.fl*3.15}
-  }));
-  if(!map.getSource('tower-mass')){
-    map.addSource('tower-mass',{type:'geojson',data:{type:'FeatureCollection',features:towerFeatures}});
-  }
-  if(!map.getLayer('tower-mass-3d')){
-    map.addLayer({
-      id:'tower-mass-3d',type:'fill-extrusion',source:'tower-mass',
-      paint:{
-        'fill-extrusion-color':'#cbd2d8',
-        'fill-extrusion-height':['get','height'],
-        'fill-extrusion-base':0,
-        'fill-extrusion-opacity':0.98,
-        'fill-extrusion-vertical-gradient':true
-      }
-    });
-  }
-
   if(!map.getSource('cxs')){
     map.addSource('cxs',{type:'geojson',data:{type:'FeatureCollection',features:SL}});
     map.addSource('cxu',{type:'geojson',data:{type:'FeatureCollection',features:U}});
@@ -254,7 +245,7 @@ function addAll(){
     });
   }
   light(+tm.value);
-
+  if(!map.getLayer('3d-towers')) addThreeTowers();
 }
 
 map.on('style.load',addAll);
@@ -487,6 +478,93 @@ function light(v){
   }
 }
 tm.oninput=()=>light(+tm.value);
+
+/* ===== 3D-модели башен (Three.js) ===== */
+const MODEL_URLS = [
+  '/models/residential-tower.glb', // с балконами
+  '/models/glass-office-tower.glb',
+  '/models/concrete-tower.glb'
+];
+
+function addThreeTowers(){
+  // ждём загрузки Three.js (модуль)
+  if(typeof THREE === 'undefined' || typeof GLTFLoader === 'undefined'){
+    setTimeout(addThreeTowers, 80);
+    return;
+  }
+  if(map.getLayer('3d-towers')) return;
+
+  const layer = {
+    id: '3d-towers',
+    type: 'custom',
+    renderingMode: '3d',
+    onAdd(map, gl){
+      this.map = map;
+      this.camera = new THREE.Camera();
+      this.scene = new THREE.Scene();
+
+      const amb = new THREE.AmbientLight(0xffffff, 0.7);
+      this.scene.add(amb);
+      const dir = new THREE.DirectionalLight(0xffffff, 0.95);
+      dir.position.set(60, 100, 40);
+      this.scene.add(dir);
+      const dir2 = new THREE.DirectionalLight(0xb0d0ff, 0.4);
+      dir2.position.set(-50, 50, -70);
+      this.scene.add(dir2);
+
+      this.renderer = new THREE.WebGLRenderer({
+        canvas: map.getCanvas(),
+        context: gl,
+        antialias: true
+      });
+      this.renderer.autoClear = false;
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      this.models = [];
+      const loader = new GLTFLoader();
+
+      // модели в метрах. Подгоняем масштаб под наши этажи
+      const scales = [0.78, 0.68, 0.88];
+      const rotations = [TW[0].rot * Math.PI/180, TW[1].rot * Math.PI/180, TW[2].rot * Math.PI/180];
+
+      TW.forEach((t, i) => {
+        const url = MODEL_URLS[i % MODEL_URLS.length];
+        loader.load(url, (gltf) => {
+          const model = gltf.scene.clone();
+          model.traverse(c => {
+            if(c.isMesh){
+              c.castShadow = true;
+              c.receiveShadow = true;
+              if(c.material) c.material.side = THREE.DoubleSide;
+            }
+          });
+          const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
+          const meter = mc.meterInMercatorCoordinateUnits();
+          const s = meter * scales[i % scales.length];
+          model.scale.set(s, s, s);
+          model.position.set(mc.x, mc.y, mc.z);
+          // модели +Y up → в mercator Z вверх
+          model.rotation.set(Math.PI/2, 0, rotations[i]);
+          this.scene.add(model);
+          this.models.push(model);
+          map.triggerRepaint();
+        }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
+      });
+    },
+    render(gl, matrix){
+      // MapLibre and Three.js share one WebGL context. Reset Three's cached
+      // GL state on both sides of the draw so neither renderer leaves stale
+      // state for the next frame.
+      const m = new THREE.Matrix4().fromArray(matrix);
+      this.camera.projectionMatrix = m;
+      this.renderer.resetState();
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.resetState();
+    }
+  };
+
+  map.addLayer(layer);
+}
 
 /* стиль карты */
 const m1=$('m1'),m2=$('m2');
