@@ -723,6 +723,9 @@ function addThreeTowers(){
           root.matrix.copy(world);
           root.add(model);
           root.add(facade);
+          // Сохраняем процедурные декоративные детали отдельно:
+          // на очень близком зуме они могут конфликтовать с текстурами GLB.
+          root.userData.facadeDetails = facade;
           root.updateMatrixWorld(true);
           this.scene.add(root);
           this.towers.push(root);
@@ -732,6 +735,12 @@ function addThreeTowers(){
     },
     render(gl, matrix){
       if(!this.towers || !this.towers.length) return;
+      // На крупном плане временно убираем наложенные окна/рамы/балконы.
+      // Проверяем, не они ли дают «разъезжающиеся» детали при приближении.
+      const closeZoom = this.map.getZoom() > 18.8;
+      this.towers.forEach(root => {
+        if(root.userData.facadeDetails) root.userData.facadeDetails.visible = !closeZoom;
+      });
       this.camera.projectionMatrix.fromArray(matrix);
       this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
       this.camera.matrixWorld.identity();
