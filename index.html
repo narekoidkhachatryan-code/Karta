@@ -487,7 +487,6 @@ const MODEL_URLS = [
 ];
 
 function addThreeTowers(){
-  // ждём загрузки Three.js (модуль)
   if(typeof THREE === 'undefined' || typeof GLTFLoader === 'undefined'){
     setTimeout(addThreeTowers, 80);
     return;
@@ -503,8 +502,7 @@ function addThreeTowers(){
       this.camera = new THREE.Camera();
       this.scene = new THREE.Scene();
 
-      const amb = new THREE.AmbientLight(0xffffff, 0.7);
-      this.scene.add(amb);
+      this.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
       const dir = new THREE.DirectionalLight(0xffffff, 0.95);
       dir.position.set(60, 100, 40);
       this.scene.add(dir);
@@ -519,11 +517,9 @@ function addThreeTowers(){
       });
       this.renderer.autoClear = false;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.towers = [];
 
-      this.models = [];
       const loader = new GLTFLoader();
-
-      // модели в метрах. Подгоняем масштаб под наши этажи
       const scales = [0.78, 0.68, 0.88];
 
       TW.forEach((t, i) => {
@@ -537,35 +533,40 @@ function addThreeTowers(){
               if(c.material) c.material.side = THREE.DoubleSide;
             }
           });
+
+          // Keep geometry close to the local origin. Applying Mercator coordinates
+          // directly to mesh.position loses depth precision and causes flicker.
           const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
-          const meter = mc.meterInMercatorCoordinateUnits();
-          const s = meter * scales[i % scales.length];
-          model.scale.set(s, s, s);
-          // glTF uses +Y as up; rotate it onto MapLibre's vertical +Z axis.
-          // Use each tower's own rotation (all six towers), never an undefined array entry.
-          model.rotation.set(Math.PI / 2, 0, (t.rot || 0) * Math.PI / 180);
-          model.position.set(mc.x, mc.y, mc.z);
-          // Align the model's lowest point exactly with the ground plane.
-          model.updateMatrixWorld(true);
-          const bounds = new THREE.Box3().setFromObject(model);
-          if (Number.isFinite(bounds.min.z)) {
-            model.position.z += mc.z - bounds.min.z;
-          }
-          this.scene.add(model);
-          this.models.push(model);
+          const meterScale = mc.meterInMercatorCoordinateUnits();
+          const scale = meterScale * scales[i % scales.length];
+          const yaw = (t.rot || 0) * Math.PI / 180;
+
+          // glTF towers are +Y-up. Rotate +Y to map +Z, then apply the
+          // handedness correction required by MapLibre's Mercator space.
+          const local = new THREE.Matrix4()
+            .makeTranslation(mc.x, mc.y, mc.z)
+            .scale(new THREE.Vector3(scale, -scale, scale))
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
+            .multiply(new THREE.Matrix4().makeRotationZ(yaw));
+
+          model.position.set(0, 0, 0);
+          model.rotation.set(0, 0, 0);
+          model.scale.set(1, 1, 1);
+          model.updateMatrix();
+          this.towers.push({ model, local });
           map.triggerRepaint();
         }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
       });
     },
     render(gl, matrix){
-      // MapLibre and Three.js share one WebGL context. Reset Three's cached
-      // GL state on both sides of the draw so neither renderer leaves stale
-      // state for the next frame.
-      const m = new THREE.Matrix4().fromArray(matrix);
-      this.camera.projectionMatrix = m;
-      this.renderer.resetState();
-      this.renderer.render(this.scene, this.camera);
-      this.renderer.resetState();
+      const mapMatrix = new THREE.Matrix4().fromArray(matrix);
+      for(const tower of this.towers){
+        this.scene.add(tower.model);
+        this.camera.projectionMatrix.copy(mapMatrix).multiply(tower.local);
+        this.renderer.resetState();
+        this.renderer.render(this.scene, this.camera);
+        this.scene.remove(tower.model);
+      }
     }
   };
 
