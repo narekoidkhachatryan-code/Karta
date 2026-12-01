@@ -569,6 +569,102 @@ function addThreeTowers(){
           model.scale.set(sx, sy, sz);
           model.updateMatrix();
 
+          // Дополнительная настоящая геометрия фасада: отдельные стеклопакеты,
+          // рамы и балконы. Это не плоская картинка поверх модели.
+          const facade = new THREE.Group();
+          const glassMat = new THREE.MeshPhysicalMaterial({
+            color: 0x263f50, metalness: 0.42, roughness: 0.2,
+            clearcoat: 0.8, clearcoatRoughness: 0.16
+          });
+          const frameMat = new THREE.MeshStandardMaterial({
+            color: i === 1 ? 0x526775 : 0xb9b6ad,
+            metalness: 0.58, roughness: 0.36
+          });
+          const balconyMat = new THREE.MeshStandardMaterial({
+            color: 0xc7c5bd, metalness: 0.22, roughness: 0.72
+          });
+          const railMat = new THREE.MeshStandardMaterial({
+            color: 0x687983, metalness: 0.72, roughness: 0.28
+          });
+          const paneGeo = new THREE.BoxGeometry(1, 1, 0.11);
+          const frameGeo = new THREE.BoxGeometry(1, 1, 0.09);
+          const paneInstances = [];
+          const frameInstances = [];
+          const dummy = new THREE.Object3D();
+          const addInstance = (list, x, y, z, sx, sy, sz, ry=0) => {
+            dummy.position.set(x,y,z);
+            dummy.rotation.set(0,ry,0);
+            dummy.scale.set(sx,sy,sz);
+            dummy.updateMatrix();
+            list.push(dummy.matrix.clone());
+          };
+          const floors = t.fl;
+          const baseW = targetW, baseD = targetD;
+          for(let f=1; f<=floors; f++){
+            const fy=(f-0.5)*3.15;
+            const sc = f<=4 ? 1 : f<=Math.floor(floors*0.45) ? .94 :
+              f<=Math.floor(floors*.7) ? .82 : f<=Math.floor(floors*.88) ? .70 : .56;
+            const fw=baseW*sc, fd=baseD*sc;
+            const shiftX=(f>12 ? (f%3-1)*1.4 : 0)+(f>20?.8:0);
+            const shiftZ=f>16 ? ((f+1)%3-1)*1.1 : 0;
+            const addSide = (axis, sign, span, center, count) => {
+              const gap=0.42, ww=Math.max(0.9,(span-(count+1)*gap)/count);
+              for(let n=0;n<count;n++){
+                const along=-span/2+gap+ww/2+n*(ww+gap);
+                const x=axis==='z'?along+shiftX:sign*(span/2)+shiftX;
+                const z=axis==='z'?sign*(span/2)+shiftZ:along+shiftZ;
+                const rot=axis==='z'?0:Math.PI/2;
+                addInstance(paneInstances,x,fy,z,ww,1.42,.11,rot);
+                // Четыре отдельные металлические стороны оконной рамы
+                const bar=.075, depth=.14;
+                addInstance(frameInstances,x-ww/2,fy,z,bar,1.56,depth,rot);
+                addInstance(frameInstances,x+ww/2,fy,z,bar,1.56,depth,rot);
+                addInstance(frameInstances,x,fy-.75,z,ww+.08,bar,depth,rot);
+                addInstance(frameInstances,x,fy+.75,z,ww+.08,bar,depth,rot);
+              }
+            };
+            addSide('z',1,fw,shiftX,Math.max(3,Math.floor(fw/3.1)));
+            addSide('z',-1,fw,shiftX,Math.max(3,Math.floor(fw/3.1)));
+            addSide('x',1,fd,shiftZ,Math.max(3,Math.floor(fd/3.1)));
+            addSide('x',-1,fd,shiftZ,Math.max(3,Math.floor(fd/3.1)));
+
+            // У жилых корпусов — реальные выступающие балконные плиты и ограждения.
+            if(i===0 && f>2 && f<floors-1){
+              const count=Math.max(2,Math.floor(fw/7));
+              const bw=Math.min(3.4,fw/(count+1));
+              for(let n=0;n<count;n++){
+                const bx=-fw/2+(n+1)*fw/(count+1)+shiftX;
+                const bz=fd/2+0.72+shiftZ;
+                const slab=new THREE.Mesh(new THREE.BoxGeometry(bw,0.16,1.35),balconyMat);
+                slab.position.set(bx,fy-0.82,bz);
+                facade.add(slab);
+                const rail=new THREE.Mesh(new THREE.BoxGeometry(bw,0.82,0.07),railMat);
+                rail.position.set(bx,fy-0.34,bz+0.62);
+                facade.add(rail);
+                const sideRailGeo=new THREE.BoxGeometry(0.07,0.82,1.25);
+                for(const edge of [-1,1]){
+                  const sr=new THREE.Mesh(sideRailGeo,railMat);
+                  sr.position.set(bx+edge*bw/2,fy-0.34,bz);
+                  facade.add(sr);
+                }
+              }
+            }
+          }
+          if(paneInstances.length){
+            const panes=new THREE.InstancedMesh(paneGeo,glassMat,paneInstances.length);
+            paneInstances.forEach((m,n)=>panes.setMatrixAt(n,m));
+            panes.instanceMatrix.needsUpdate=true;
+            facade.add(panes);
+          }
+          if(frameInstances.length){
+            const frames=new THREE.InstancedMesh(frameGeo,frameMat,frameInstances.length);
+            frameInstances.forEach((m,n)=>frames.setMatrixAt(n,m));
+            frames.instanceMatrix.needsUpdate=true;
+            facade.add(frames);
+          }
+          facade.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
+          facade.renderOrder=1;
+
           model.traverse(c => {
             if(!c.isMesh) return;
             c.castShadow = false;
@@ -617,6 +713,7 @@ function addThreeTowers(){
           root.matrixAutoUpdate = false;
           root.matrix.copy(world);
           root.add(model);
+          root.add(facade);
           root.updateMatrixWorld(true);
           this.scene.add(root);
           this.towers.push(root);
