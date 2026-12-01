@@ -227,7 +227,7 @@ function addAll(){
         'fill-extrusion-color':'#f1efe9',
         'fill-extrusion-height':['get','h'],
         'fill-extrusion-base':['get','b'],
-        'fill-extrusion-opacity':0.15,
+        'fill-extrusion-opacity':0.035,
         'fill-extrusion-vertical-gradient':true
       }
     });
@@ -239,7 +239,7 @@ function addAll(){
         'fill-extrusion-color':getColorExpr(),
         'fill-extrusion-height':['get','h'],
         'fill-extrusion-base':['get','b'],
-        'fill-extrusion-opacity':0.55,
+        'fill-extrusion-opacity':0.12,
         'fill-extrusion-vertical-gradient':true
       }
     });
@@ -502,13 +502,13 @@ function addThreeTowers(){
       this.camera = new THREE.Camera();
       this.scene = new THREE.Scene();
 
-      // Мягкий заполняющий свет + направленный свет для читаемых фасадов.
-      this.scene.add(new THREE.HemisphereLight(0xeaf3ff, 0x77716a, 1.15));
-      const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
-      sun.position.set(-80, -120, 180);
+      // Освещение PBR: мягкий небесный свет и два крупных источника.
+      this.scene.add(new THREE.HemisphereLight(0xdcecff, 0x55515a, 1.35));
+      const sun = new THREE.DirectionalLight(0xfff0d8, 2.25);
+      sun.position.set(-120, -90, 180);
       this.scene.add(sun);
-      const fill = new THREE.DirectionalLight(0xb9d8ff, 0.75);
-      fill.position.set(100, 40, 70);
+      const fill = new THREE.DirectionalLight(0x9fcaff, 0.9);
+      fill.position.set(110, 80, 95);
       this.scene.add(fill);
 
       this.renderer = new THREE.WebGLRenderer({
@@ -519,6 +519,8 @@ function addThreeTowers(){
       });
       this.renderer.autoClear = false;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.12;
       this.towers = [];
 
       const loader = new GLTFLoader();
@@ -528,40 +530,77 @@ function addThreeTowers(){
         const url = MODEL_URLS[i % MODEL_URLS.length];
         loader.load(url, (gltf) => {
           const model = gltf.scene;
+          model.updateMatrixWorld(true);
+
+          // Измеряем исходную GLB-модель и нормализуем её под реальные
+          // габариты конкретной башни. У моделей вертикальная ось — Y.
+          const bounds = new THREE.Box3().setFromObject(model);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          bounds.getSize(size);
+          bounds.getCenter(center);
+          if (!Number.isFinite(size.x) || !Number.isFinite(size.y) ||
+              !Number.isFinite(size.z) || size.x < 0.001 ||
+              size.y < 0.001 || size.z < 0.001) {
+            console.warn('Некорректные размеры 3D-модели', url);
+            return;
+          }
+
+          // Небольшой отступ от соседних корпусов, чтобы геометрия
+          // не пересекалась с соседними башнями.
+          const targetW = t.w * 0.88;
+          const targetD = t.d * 0.88;
+          const targetH = t.fl * 3.15;
+          const sx = targetW / size.x;
+          const sy = targetH / size.y;
+          const sz = targetD / size.z;
+
+          model.position.set(
+            -center.x * sx,
+            -bounds.min.y * sy,
+            -center.z * sz
+          );
+          model.scale.set(sx, sy, sz);
+          model.updateMatrix();
+
           model.traverse(c => {
             if(!c.isMesh) return;
             c.castShadow = false;
             c.receiveShadow = false;
+            c.frustumCulled = true;
             const mats = Array.isArray(c.material) ? c.material : [c.material];
-            mats.forEach(mat => {
-              if(!mat) return;
-              mat.side = THREE.DoubleSide;
-              if('roughness' in mat) mat.roughness = Math.max(0.28, Math.min(mat.roughness ?? 0.7, 0.82));
-              if('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0, 0.28);
+            const polished = mats.map(source => {
+              if(!source) return source;
+              const mat = source.clone();
+              mat.side = THREE.FrontSide;
+              if('roughness' in mat) mat.roughness = Math.max(0.22, Math.min(mat.roughness ?? 0.65, 0.78));
+              if('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0.05, 0.32);
+              if(mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
               mat.needsUpdate = true;
+              return mat;
             });
+            c.material = Array.isArray(c.material) ? polished : polished[0];
           });
 
           const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
           const meterScale = mc.meterInMercatorCoordinateUnits();
-          const scale = meterScale * scales[i % scales.length];
           const yaw = (t.rot || 0) * Math.PI / 180;
 
-          // GLB-модели имеют ось Y вверх. Сначала поворачиваем их
-          // вертикаль в ось Z карты, затем задаём поворот вокруг вертикали.
-          const local = new THREE.Matrix4()
+          // GLB Y-up -> MapLibre Z-up. Порядок преобразований важен:
+          // сначала ориентация модели, затем перевод в координаты карты.
+          const world = new THREE.Matrix4()
             .makeTranslation(mc.x, mc.y, mc.z)
-            .scale(new THREE.Vector3(scale, -scale, scale))
+            .scale(new THREE.Vector3(meterScale, -meterScale, meterScale))
             .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
             .multiply(new THREE.Matrix4().makeRotationY(yaw));
 
-          // Каждая башня получает собственную мировую матрицу.
-          // Все модели рисуются одним проходом, а не отдельными render-вызовами.
-          model.matrixAutoUpdate = false;
-          model.matrix.copy(local);
-          model.matrixWorldNeedsUpdate = true;
-          this.scene.add(model);
-          this.towers.push(model);
+          const root = new THREE.Group();
+          root.matrixAutoUpdate = false;
+          root.matrix.copy(world);
+          root.add(model);
+          root.updateMatrixWorld(true);
+          this.scene.add(root);
+          this.towers.push(root);
           map.triggerRepaint();
         }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
       });
@@ -573,8 +612,8 @@ function addThreeTowers(){
       this.camera.matrixWorld.identity();
       this.camera.matrixWorldInverse.identity();
 
-      // Не очищаем общий depth/color buffer MapLibre: он нужен для корректного
-      // взаимного перекрытия башен и карты. Сбрасываем только состояние WebGL.
+      // Общий depth buffer MapLibre сохраняется. Состояние WebGL
+      // возвращается до и после Three.js, чтобы слои карты не мерцали.
       this.renderer.resetState();
       this.renderer.render(this.scene, this.camera);
       this.renderer.resetState();
