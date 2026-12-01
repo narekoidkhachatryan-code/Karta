@@ -202,6 +202,9 @@ function addAll(){
   // окружающие здания — более тёплый и современный вид
   if(!map.getLayer('b3d'))map.addLayer({
     id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:13,
+    // Не рисуем OSM-экструзии внутри пятен наших GLB-башен:
+    // совпадающие фасады/крыши создают z-fighting и визуально смешивают текстуры.
+    filter:['!', ['any', ...TW.map(t=>['within', poly(t,-t.w*.56,-t.d*.56,t.w*.56,t.d*.56).geometry])]],
     paint:{
       'fill-extrusion-color':[
         'case',
