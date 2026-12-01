@@ -617,8 +617,9 @@ function addThreeTowers(){
                 addInstance(paneInstances,x,fy,z,ww,1.42,.11,rot);
                 // Четыре отдельные металлические стороны оконной рамы
                 const bar=.075, depth=.14;
-                addInstance(frameInstances,x-ww/2,fy,z,bar,1.56,depth,rot);
-                addInstance(frameInstances,x+ww/2,fy,z,bar,1.56,depth,rot);
+                const dx=axis==='z'?ww/2:0, dz=axis==='x'?ww/2:0;
+                addInstance(frameInstances,x-dx,fy,z-dz,bar,1.56,depth,rot);
+                addInstance(frameInstances,x+dx,fy,z+dz,bar,1.56,depth,rot);
                 addInstance(frameInstances,x,fy-.75,z,ww+.08,bar,depth,rot);
                 addInstance(frameInstances,x,fy+.75,z,ww+.08,bar,depth,rot);
               }
