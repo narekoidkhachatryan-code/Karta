@@ -692,6 +692,12 @@ function addThreeTowers(){
               mat.opacity = 1;
               mat.depthWrite = true;
               mat.depthTest = true;
+              // Смещаем поверхность GLB на один небольшой шаг к камере.
+              // Это помогает убрать конфликт глубины между фасадом модели
+              // и совпадающими/почти совпадающими поверхностями карты.
+              mat.polygonOffset = true;
+              mat.polygonOffsetFactor = -1;
+              mat.polygonOffsetUnits = -1;
               mat.alphaTest = 0;
               if('roughness' in mat) mat.roughness = Math.max(0.22, Math.min(mat.roughness ?? 0.65, 0.78));
               if('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0.05, 0.32);
@@ -749,8 +755,10 @@ function addThreeTowers(){
       // Общий depth buffer MapLibre сохраняется. Состояние WebGL
       // возвращается до и после Three.js, чтобы слои карты не мерцали.
       this.renderer.resetState();
+      // LEQUAL avoids unstable rejection when two surfaces land on the
+      // same depth value after Mercator projection at close zoom.
+      this.renderer.state.buffers.depth.setFunc(THREE.LessEqualDepth);
       this.renderer.render(this.scene, this.camera);
-      this.renderer.resetState();
     }
   };
 
