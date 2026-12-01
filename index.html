@@ -557,15 +557,9 @@ function addThreeTowers(){
           const targetW = t.w * 0.88;
           const targetD = t.d * 0.88;
           const targetH = t.fl * 3.15;
-          // Сохраняем исходные пропорции модели по горизонтали:
-          // раздельное растяжение X/Z делало фасады визуально «резиновыми».
-          // Высоту подгоняем отдельно, чтобы башни соответствовали этажности.
-          const horizontalScale = Math.min(targetW / size.x, targetD / size.z);
-          const sx = horizontalScale;
+          const sx = targetW / size.x;
           const sy = targetH / size.y;
-          const sz = horizontalScale;
-          const actualW = size.x * sx;
-          const actualD = size.z * sz;
+          const sz = targetD / size.z;
 
           model.position.set(
             -center.x * sx,
@@ -609,7 +603,7 @@ function addThreeTowers(){
             list.push(dummy.matrix.clone());
           };
           const floors = t.fl;
-          const baseW = actualW, baseD = actualD;
+          const baseW = targetW, baseD = targetD;
           for(let f=1; f<=floors; f++){
             const fy=(f-0.5)*3.15;
             const sc = f<=4 ? 1 : f<=Math.floor(floors*0.45) ? .94 :
@@ -621,9 +615,10 @@ function addThreeTowers(){
               const gap=0.42, ww=Math.max(0.9,(span-(count+1)*gap)/count);
               for(let n=0;n<count;n++){
                 const along=-span/2+gap+ww/2+n*(ww+gap);
-                // Окна почти прилегают к фасаду: большой вынос превращал
-                // стекло и рамы в отдельные «плашки» при приближении.
-                const faceOffset=sign*.08;
+                // Выносим окна и рамы немного наружу от GLB-фасада.
+                // Если геометрия лежит прямо на стене, depth buffer даёт z-fighting
+                // особенно заметный при сильном приближении камеры.
+                const faceOffset=sign*.22;
                 const x=axis==='z'?along+shiftX:sign*(span/2)+shiftX+faceOffset;
                 const z=axis==='z'?sign*(span/2)+shiftZ+faceOffset:along+shiftZ;
                 const rot=axis==='z'?0:Math.PI/2;
