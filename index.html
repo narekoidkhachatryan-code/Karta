@@ -525,7 +525,6 @@ function addThreeTowers(){
 
       // модели в метрах. Подгоняем масштаб под наши этажи
       const scales = [0.78, 0.68, 0.88];
-      const rotations = [TW[0].rot * Math.PI/180, TW[1].rot * Math.PI/180, TW[2].rot * Math.PI/180];
 
       TW.forEach((t, i) => {
         const url = MODEL_URLS[i % MODEL_URLS.length];
@@ -542,9 +541,16 @@ function addThreeTowers(){
           const meter = mc.meterInMercatorCoordinateUnits();
           const s = meter * scales[i % scales.length];
           model.scale.set(s, s, s);
+          // glTF uses +Y as up; rotate it onto MapLibre's vertical +Z axis.
+          // Use each tower's own rotation (all six towers), never an undefined array entry.
+          model.rotation.set(Math.PI / 2, 0, (t.rot || 0) * Math.PI / 180);
           model.position.set(mc.x, mc.y, mc.z);
-          // модели +Y up → в mercator Z вверх
-          model.rotation.set(Math.PI/2, 0, rotations[i]);
+          // Align the model's lowest point exactly with the ground plane.
+          model.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(model);
+          if (Number.isFinite(bounds.min.z)) {
+            model.position.z += mc.z - bounds.min.z;
+          }
           this.scene.add(model);
           this.models.push(model);
           map.triggerRepaint();
