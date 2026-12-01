@@ -52,6 +52,7 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 <div id="map"></div><div id="tint"></div><div id="wi"></div><div id="wf"></div>
 <div id="top">
   <div class="bx"><button id="m1">Схема</button><button id="m2" class="on">Спутник</button></div>
+  <div class="bx"><button id="statusToggle" aria-pressed="false">Статусы: выкл</button></div>
   <div class="bx"><div class="mut" id="tl">День</div><input id="tm" type="range" min="0" max="100" value="50" aria-label="Время суток"></div>
 </div>
 <aside id="panel"></aside>
@@ -174,7 +175,7 @@ const map=new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 
-let selId='',show={free:1,res:1,sold:1},WIN={on:false},isNight=false;
+let selId='',show={free:1,res:1,sold:1},statusVisible=false,WIN={on:false},isNight=false;
 
 function getColorExpr(){
   // ночью свободные квартиры светятся ярче
@@ -187,7 +188,7 @@ function getColorExpr(){
   ];
 }
 
-const flt=()=>['in',['get','st'],['literal',Object.keys(show).filter(k=>show[k])]];
+const flt=()=>statusVisible?['in',['get','st'],['literal',Object.keys(show).filter(k=>show[k])]]:['==',['get','st'],'__hidden__'];
 
 function addAll(){
   if(map.getLayer('building-3d'))map.removeLayer('building-3d');
@@ -248,6 +249,8 @@ map.on('mouseenter','cx-unit',()=>map.getCanvas().style.cursor='pointer');
 map.on('mouseleave','cx-unit',()=>map.getCanvas().style.cursor='');
 
 const P=document.getElementById('panel');
+const statusToggle=$('statusToggle');
+statusToggle.onclick=()=>{statusVisible=!statusVisible;statusToggle.textContent=`Статусы: ${statusVisible?'вкл':'выкл'}`;statusToggle.classList.toggle('on',statusVisible);statusToggle.setAttribute('aria-pressed',String(statusVisible));if(map.getLayer('cx-unit'))map.setFilter('cx-unit',flt());};
 const mln=n=>(n/1e6).toFixed(1).replace('.',',')+' млн ₸';
 const $=id=>document.getElementById(id);
 
@@ -548,7 +551,6 @@ function addThreeTowers(){
       this.camera.projectionMatrix = m;
       this.renderer.resetState();
       this.renderer.render(this.scene, this.camera);
-      this.map.triggerRepaint();
     }
   };
 
