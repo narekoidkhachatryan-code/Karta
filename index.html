@@ -502,18 +502,20 @@ function addThreeTowers(){
       this.camera = new THREE.Camera();
       this.scene = new THREE.Scene();
 
-      this.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-      const dir = new THREE.DirectionalLight(0xffffff, 0.95);
-      dir.position.set(60, 100, 40);
-      this.scene.add(dir);
-      const dir2 = new THREE.DirectionalLight(0xb0d0ff, 0.4);
-      dir2.position.set(-50, 50, -70);
-      this.scene.add(dir2);
+      // Мягкий заполняющий свет + направленный свет для читаемых фасадов.
+      this.scene.add(new THREE.HemisphereLight(0xeaf3ff, 0x77716a, 1.15));
+      const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
+      sun.position.set(-80, -120, 180);
+      this.scene.add(sun);
+      const fill = new THREE.DirectionalLight(0xb9d8ff, 0.75);
+      fill.position.set(100, 40, 70);
+      this.scene.add(fill);
 
       this.renderer = new THREE.WebGLRenderer({
         canvas: map.getCanvas(),
         context: gl,
-        antialias: true
+        antialias: true,
+        alpha: true
       });
       this.renderer.autoClear = false;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -525,48 +527,57 @@ function addThreeTowers(){
       TW.forEach((t, i) => {
         const url = MODEL_URLS[i % MODEL_URLS.length];
         loader.load(url, (gltf) => {
-          const model = gltf.scene.clone();
+          const model = gltf.scene;
           model.traverse(c => {
-            if(c.isMesh){
-              c.castShadow = true;
-              c.receiveShadow = true;
-              if(c.material) c.material.side = THREE.DoubleSide;
-            }
+            if(!c.isMesh) return;
+            c.castShadow = false;
+            c.receiveShadow = false;
+            const mats = Array.isArray(c.material) ? c.material : [c.material];
+            mats.forEach(mat => {
+              if(!mat) return;
+              mat.side = THREE.DoubleSide;
+              if('roughness' in mat) mat.roughness = Math.max(0.28, Math.min(mat.roughness ?? 0.7, 0.82));
+              if('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0, 0.28);
+              mat.needsUpdate = true;
+            });
           });
 
-          // Keep geometry close to the local origin. Applying Mercator coordinates
-          // directly to mesh.position loses depth precision and causes flicker.
           const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
           const meterScale = mc.meterInMercatorCoordinateUnits();
           const scale = meterScale * scales[i % scales.length];
           const yaw = (t.rot || 0) * Math.PI / 180;
 
-          // glTF towers are +Y-up. Rotate +Y to map +Z, then apply the
-          // handedness correction required by MapLibre's Mercator space.
+          // GLB-модели имеют ось Y вверх. Сначала поворачиваем их
+          // вертикаль в ось Z карты, затем задаём поворот вокруг вертикали.
           const local = new THREE.Matrix4()
             .makeTranslation(mc.x, mc.y, mc.z)
             .scale(new THREE.Vector3(scale, -scale, scale))
             .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
-            .multiply(new THREE.Matrix4().makeRotationZ(yaw));
+            .multiply(new THREE.Matrix4().makeRotationY(yaw));
 
-          model.position.set(0, 0, 0);
-          model.rotation.set(0, 0, 0);
-          model.scale.set(1, 1, 1);
-          model.updateMatrix();
-          this.towers.push({ model, local });
+          // Каждая башня получает собственную мировую матрицу.
+          // Все модели рисуются одним проходом, а не отдельными render-вызовами.
+          model.matrixAutoUpdate = false;
+          model.matrix.copy(local);
+          model.matrixWorldNeedsUpdate = true;
+          this.scene.add(model);
+          this.towers.push(model);
           map.triggerRepaint();
         }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
       });
     },
     render(gl, matrix){
-      const mapMatrix = new THREE.Matrix4().fromArray(matrix);
-      for(const tower of this.towers){
-        this.scene.add(tower.model);
-        this.camera.projectionMatrix.copy(mapMatrix).multiply(tower.local);
-        this.renderer.resetState();
-        this.renderer.render(this.scene, this.camera);
-        this.scene.remove(tower.model);
-      }
+      if(!this.towers || !this.towers.length) return;
+      this.camera.projectionMatrix.fromArray(matrix);
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+      this.camera.matrixWorld.identity();
+      this.camera.matrixWorldInverse.identity();
+
+      // Не очищаем общий depth/color buffer MapLibre: он нужен для корректного
+      // взаимного перекрытия башен и карты. Сбрасываем только состояние WebGL.
+      this.renderer.resetState();
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.resetState();
     }
   };
 
