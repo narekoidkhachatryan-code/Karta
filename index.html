@@ -223,6 +223,9 @@ function addAll(){
     // плиты — почти прозрачные (визуал дают 3D-модели)
     map.addLayer({
       id:'cx-slab',type:'fill-extrusion',source:'cxs',
+      // GLB-модели уже показывают корпуса. Плиты совпадают с их
+      // поверхностями и создают z-fighting в общем depth buffer.
+      layout:{visibility:'none'},
       paint:{
         'fill-extrusion-color':'#f1efe9',
         'fill-extrusion-height':['get','h'],
@@ -567,7 +570,7 @@ function addThreeTowers(){
             if(!c.isMesh) return;
             c.castShadow = false;
             c.receiveShadow = false;
-            c.frustumCulled = true;
+            c.frustumCulled = false;
             const mats = Array.isArray(c.material) ? c.material : [c.material];
             const polished = mats.map(source => {
               if(!source) return source;
