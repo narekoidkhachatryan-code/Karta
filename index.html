@@ -574,11 +574,15 @@ function addThreeTowers(){
           const facade = new THREE.Group();
           const glassMat = new THREE.MeshPhysicalMaterial({
             color: 0x263f50, metalness: 0.42, roughness: 0.2,
-            clearcoat: 0.8, clearcoatRoughness: 0.16
+            clearcoat: 0.8, clearcoatRoughness: 0.16,
+            depthTest: true, depthWrite: true,
+            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
           });
           const frameMat = new THREE.MeshStandardMaterial({
             color: i === 1 ? 0x526775 : 0xb9b6ad,
-            metalness: 0.58, roughness: 0.36
+            metalness: 0.58, roughness: 0.36,
+            depthTest: true, depthWrite: true,
+            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
           });
           const balconyMat = new THREE.MeshStandardMaterial({
             color: 0xc7c5bd, metalness: 0.22, roughness: 0.72
@@ -611,8 +615,12 @@ function addThreeTowers(){
               const gap=0.42, ww=Math.max(0.9,(span-(count+1)*gap)/count);
               for(let n=0;n<count;n++){
                 const along=-span/2+gap+ww/2+n*(ww+gap);
-                const x=axis==='z'?along+shiftX:sign*(span/2)+shiftX;
-                const z=axis==='z'?sign*(span/2)+shiftZ:along+shiftZ;
+                // Выносим окна и рамы немного наружу от GLB-фасада.
+                // Если геометрия лежит прямо на стене, depth buffer даёт z-fighting
+                // особенно заметный при сильном приближении камеры.
+                const faceOffset=sign*.22;
+                const x=axis==='z'?along+shiftX:sign*(span/2)+shiftX+faceOffset;
+                const z=axis==='z'?sign*(span/2)+shiftZ+faceOffset:along+shiftZ;
                 const rot=axis==='z'?0:Math.PI/2;
                 addInstance(paneInstances,x,fy,z,ww,1.42,.11,rot);
                 // Четыре отдельные металлические стороны оконной рамы
