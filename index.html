@@ -249,10 +249,10 @@ map.on('mouseenter','cx-unit',()=>map.getCanvas().style.cursor='pointer');
 map.on('mouseleave','cx-unit',()=>map.getCanvas().style.cursor='');
 
 const P=document.getElementById('panel');
-const statusToggle=$('statusToggle');
-statusToggle.onclick=()=>{statusVisible=!statusVisible;statusToggle.textContent=`Статусы: ${statusVisible?'вкл':'выкл'}`;statusToggle.classList.toggle('on',statusVisible);statusToggle.setAttribute('aria-pressed',String(statusVisible));if(map.getLayer('cx-unit'))map.setFilter('cx-unit',flt());};
 const mln=n=>(n/1e6).toFixed(1).replace('.',',')+' млн ₸';
 const $=id=>document.getElementById(id);
+const statusToggle=$('statusToggle');
+statusToggle.onclick=()=>{statusVisible=!statusVisible;statusToggle.textContent=`Статусы: ${statusVisible?'вкл':'выкл'}`;statusToggle.classList.toggle('on',statusVisible);statusToggle.setAttribute('aria-pressed',String(statusVisible));if(map.getLayer('cx-unit'))map.setFilter('cx-unit',flt());};
 
 function sel(id){
   selId=id;
@@ -551,6 +551,7 @@ function addThreeTowers(){
       this.camera.projectionMatrix = m;
       this.renderer.resetState();
       this.renderer.render(this.scene, this.camera);
+      this.map.triggerRepaint();
     }
   };
 
