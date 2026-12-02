@@ -12,7 +12,7 @@ body{background:#0a0e14;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto
   border:18px solid #1a1c1e;border-bottom-width:58px;border-radius:14px;
   box-shadow:inset 0 0 120px rgba(0,0,0,.45),inset 0 0 0 2px #3a3d42,0 0 40px rgba(0,0,0,.6);
   background:linear-gradient(125deg,rgba(255,255,255,.12),rgba(255,255,255,0) 45%)}
-#wf:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#1a1c1e;box-shadow:0 0 8px rgba(0,0,0,.5)}
+#wf:before{content:'';position:absolute;inset:0;background:linear-gradient(112deg,rgba(255,255,255,.14),transparent 24%,transparent 72%,rgba(255,255,255,.07));opacity:.8}#wf:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#1a1c1e;box-shadow:0 0 8px rgba(0,0,0,.5)}
 #tint{position:fixed;inset:0;pointer-events:none;z-index:1;transition:background .5s ease}
 #panel{position:fixed;left:14px;top:14px;bottom:14px;width:360px;max-width:calc(100% - 28px);
   background:rgba(255,255,255,.97);backdrop-filter:blur(12px);border-radius:16px;
@@ -43,6 +43,7 @@ h1,h2{margin:0;font-size:20px;font-weight:650;letter-spacing:-.02em}
 button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 .price{font-size:24px;font-weight:700;letter-spacing:-.03em;margin:6px 0 2px}
 .status-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:20px;font-size:13px;font-weight:500}
+.stats{margin:16px 0 4px;padding:13px;border:1px solid #e8ebed;border-radius:12px;background:#f8fafb}.stats h2{font-size:14px;margin-bottom:10px}.barrow{display:grid;grid-template-columns:52px 1fr 34px;gap:8px;align-items:center;margin:8px 0;font-size:12px}.bar{height:9px;border-radius:8px;background:#e9edf0;overflow:hidden;display:flex}.bar span{height:100%}
 @media(max-width:600px){
   #panel{top:auto;height:46%;left:8px;right:8px;width:auto;max-width:none;border-radius:16px 16px 0 0}
   #top{bottom:calc(46% + 12px);top:auto;flex-direction:row;align-items:flex-end;right:8px}
@@ -52,6 +53,7 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 <div id="map"></div><div id="tint"></div><div id="wi"></div><div id="wf"></div>
 <div id="top">
   <div class="bx"><button id="m1">Схема</button><button id="m2" class="on">Спутник</button></div>
+  <div class="bx"><button id="statusToggle" aria-pressed="false">Статусы: выкл</button></div>
   <div class="bx"><div class="mut" id="tl">День</div><input id="tm" type="range" min="0" max="100" value="50" aria-label="Время суток"></div>
 </div>
 <aside id="panel"></aside>
@@ -72,13 +74,27 @@ window.GLTFLoader = GLTFLoader;
 </script>
 <script>
 /* ===== НАСТРОЙКИ КОМПЛЕКСА (меняйте под клиента) ===== */
-const NAME='ЖК «Пример»';
+const NAME='ЖК «Лазурный квартал»';
+/*
+  Первые четыре корпуса. Координаты привязаны к адресным точкам Яндекс Карт:
+  5А — 71.424276, 51.135787; 5Д — 71.421159, 51.136657;
+  5Е — 71.422192, 51.136839.
+  Размеры и этажность — рабочие параметры 3D-модели; контуры уточняются
+  по спутниковой подложке и будут корректироваться отдельно.
+*/
 const TW=[
-  {id:'A',c:[71.4262,51.1318],w:36,d:27,rot:18,fl:28},
-  {id:'B',c:[71.4294,51.1298],w:29,d:25,rot:32,fl:20},
-  {id:'C',c:[71.4228,51.1296],w:32,d:32,rot:8,fl:34}
+  {id:'1',address:'ул. Сарайшык, 5А',c:[71.424276,51.135787],w:28,d:25,rot:0,fl:22},
+  {id:'2',address:'ул. Сарайшык, 5Д',c:[71.421159,51.136657],w:28,d:25,rot:0,fl:23},
+  {id:'3',address:'ул. Сарайшык, 5Е',c:[71.422192,51.136839],w:28,d:25,rot:0,fl:24},
+  // 5Г — адресная точка Яндекс Карт; этажность и габариты пока рабочие.
+  {id:'4',address:'ул. Сарайшык, 5Г',c:[71.421320,51.136347],w:26,d:24,rot:0,fl:21},
+  // Четыре дополнительные демонстрационные точки; их точные пятна застройки не подтверждены.
+  {id:'5',address:'Дополнительный корпус A',c:[71.425021,51.136199],w:22,d:20,rot:8,fl:22},
+  {id:'6',address:'Дополнительный корпус B',c:[71.423400,51.137250],w:20,d:23,rot:-7,fl:18},
+  {id:'7',address:'Дополнительный корпус C',c:[71.423900,51.136800],w:23,d:19,rot:12,fl:24},
+  {id:'8',address:'Дополнительный корпус D',c:[71.423000,51.135500],w:19,d:22,rot:-10,fl:16}
 ];
-const VIEW={center:[71.4262,51.1308],zoom:16.2,pitch:62,bearing:-35};
+const VIEW={center:[71.422542,51.136428],zoom:17.1,pitch:58,bearing:-35};
 /* ====================================================== */
 
 const M=111320;
@@ -136,6 +152,7 @@ TW.forEach(t=>{
           id:`${t.id}-${f}-${q+1}`,tw:t.id,f,rooms,area,
           price:Math.round(area*(790000+f*7200)/10000)*10000,
           st:r<.47?'free':r<.67?'res':'sold',
+          lon:pt(t,(xs[0]+xs[1])/2,(ys[0]+ys[1])/2)[0],lat:pt(t,(xs[0]+xs[1])/2,(ys[0]+ys[1])/2)[1],
           b,h:b+2.95,
           ob:(45+90*q+t.rot)%360
         }
@@ -174,7 +191,7 @@ const map=new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 
-let selId='',show={free:1,res:1,sold:1},WIN={on:false},isNight=false;
+let selId='',show={free:1,res:1,sold:1},statusVisible=false,WIN={on:false},isNight=false;
 
 function getColorExpr(){
   // ночью свободные квартиры светятся ярче
@@ -187,7 +204,7 @@ function getColorExpr(){
   ];
 }
 
-const flt=()=>['in',['get','st'],['literal',Object.keys(show).filter(k=>show[k])]];
+const flt=()=>statusVisible?['in',['get','st'],['literal',Object.keys(show).filter(k=>show[k])]]:['==',['get','st'],'__hidden__'];
 
 function addAll(){
   if(map.getLayer('building-3d'))map.removeLayer('building-3d');
@@ -196,6 +213,9 @@ function addAll(){
   // окружающие здания — более тёплый и современный вид
   if(!map.getLayer('b3d'))map.addLayer({
     id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:13,
+    // Убираем картографические объёмы под тремя детальными корпусами,
+    // чтобы не было наложения геометрии и мерцания.
+    filter:['!', ['any', ...TW.map(t=>['within', poly(t,-t.w*.58,-t.d*.58,t.w*.58,t.d*.58).geometry])]],
     paint:{
       'fill-extrusion-color':[
         'case',
@@ -217,11 +237,14 @@ function addAll(){
     // плиты — почти прозрачные (визуал дают 3D-модели)
     map.addLayer({
       id:'cx-slab',type:'fill-extrusion',source:'cxs',
+      // GLB-модели уже показывают корпуса. Плиты совпадают с их
+      // поверхностями и создают z-fighting в общем depth buffer.
+      layout:{visibility:'none'},
       paint:{
         'fill-extrusion-color':'#f1efe9',
         'fill-extrusion-height':['get','h'],
         'fill-extrusion-base':['get','b'],
-        'fill-extrusion-opacity':0.15,
+        'fill-extrusion-opacity':0.035,
         'fill-extrusion-vertical-gradient':true
       }
     });
@@ -233,7 +256,7 @@ function addAll(){
         'fill-extrusion-color':getColorExpr(),
         'fill-extrusion-height':['get','h'],
         'fill-extrusion-base':['get','b'],
-        'fill-extrusion-opacity':0.55,
+        'fill-extrusion-opacity':0.12,
         'fill-extrusion-vertical-gradient':true
       }
     });
@@ -250,6 +273,8 @@ map.on('mouseleave','cx-unit',()=>map.getCanvas().style.cursor='');
 const P=document.getElementById('panel');
 const mln=n=>(n/1e6).toFixed(1).replace('.',',')+' млн ₸';
 const $=id=>document.getElementById(id);
+const statusToggle=$('statusToggle');
+statusToggle.onclick=()=>{statusVisible=!statusVisible;statusToggle.textContent=`Статусы: ${statusVisible?'вкл':'выкл'}`;statusToggle.classList.toggle('on',statusVisible);statusToggle.setAttribute('aria-pressed',String(statusVisible));if(map.getLayer('cx-unit'))map.setFilter('cx-unit',flt());};
 
 function sel(id){
   selId=id;
@@ -277,17 +302,18 @@ function home(){
   P.innerHTML=`
     <div style="margin-bottom:14px">
       <h1>${NAME}</h1>
-      <div class="mut" style="margin-top:4px">Нажмите на башню или на квартиру. Цвет показывает статус.</div>
+      <div class="mut" style="margin-top:4px">Четыре архитектурные модели по адресам комплекса и четыре демонстрационные точки. Выберите здание, чтобы приблизить его.</div><div class="mut" style="margin-top:6px;color:#a16207">Статусы, цены и характеристики квартир пока демонстрационные, не данные застройщика.</div>
     </div>
     ${legend()}
     <div style="margin-top:8px">`+
     TW.map(t=>{
       const s=stat(t);
       return `<button class="row" data-t="${t.id}">
-        <span><b>Башня ${t.id}</b><br><span class="mut">${t.fl} этажей</span></span>
+        <span><b>Корпус ${t.id}</b><br><span class="mut">${t.address} · ${t.fl} этажей</span></span>
         <b style="color:#0ea5e9">свободно ${s.free} из ${s.n}</b>
       </button>`;
-    }).join('')+`</div>`;
+    }).join('')+`</div>
+    <div class="mut" style="margin-top:12px">Корпуса A–D — демонстрационные точки, не подтверждённые как реальные здания комплекса.</div>`;
   wireLegend();
   P.querySelectorAll('.row').forEach(b=>b.onclick=()=>tower(TW.find(t=>t.id==b.dataset.t)));
 }
@@ -334,7 +360,7 @@ function unit(p){
     </div>
     <div class="price">${mln(p.price)}</div>
     ${plan(p.rooms)}
-    <div class="mut" style="margin-top:8px">Схема планировки условная. Здесь будет настоящая планировка от застройщика.</div>
+    <div class="mut" style="margin-top:8px">Данные квартиры, цена, площадь, статус и планировка демонстрационные. Для публикации нужны подтверждённые данные застройщика.</div>
     <button class="btn m" id="wv" style="margin-top:14px">Вид из окна</button>
     <div id="wc"></div>`;
   $('b0').onclick=()=>tower(t);
@@ -345,7 +371,7 @@ function unit(p){
 const HND=['dragPan','scrollZoom','dragRotate','touchZoomRotate','touchPitch','keyboard','doubleClickZoom'];
 
 function putCam(){
-  const h=WIN.fl*3.2-1.2;
+  const h=Math.max(2.2,(WIN.fl-1)*3.15+1.6);
   const la=WIN.c[1]*Math.PI/180;
   const H=map.getCanvas().clientHeight;
   const Pt=78;
@@ -392,12 +418,12 @@ function showImg(i){
 }
 
 function enterWin(p,t){
-  WIN={on:true,c:t.c,fl:p.f,pb:p.ob,vb:p.ob,out:Math.hypot(t.w,t.d)/2+3};
+  WIN={on:true,c:[p.lon,p.lat],fl:p.f,pb:p.ob,vb:p.ob,out:2.2,img:false};
   HND.forEach(k=>map[k].disable());
   $('wf').style.display='block';
-  map.flyTo({center:t.c,zoom:17.6,pitch:58,duration:1400});
-  map.once('moveend',()=>{if(WIN.on&&!WIN.img)putCam()});
-  showImg(0);
+  // Сразу ставим камеру на координаты выбранной квартиры: анимация от центра башни
+  // иначе временно уводила камеру и создавала впечатление скачка/мерцания.
+  putCam();
   $('wc').innerHTML=`
     <div class="mut" style="margin-top:14px">Вид из окна, этаж ${p.f}. Тяните карту, чтобы осмотреться.</div>
     <div class="g">
@@ -408,8 +434,7 @@ function enterWin(p,t){
     <button class="btn" id="wx">Назад к квартире</button>`;
   $('wc').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
     const v=+b.dataset.v;
-    if(WIN.img)showImg(v==0?0:v<0?1:2);
-    else{WIN.vb=WIN.pb+v;putCam()}
+    WIN.vb=WIN.pb+v;putCam();
   });
   $('wx').onclick=()=>{
     exitWin();
@@ -473,88 +498,198 @@ tm.oninput=()=>light(+tm.value);
 
 /* ===== 3D-модели башен (Three.js) ===== */
 const MODEL_URLS = [
-  'https://vinish-models.pages.dev/skyscrapers/residential-tower.glb', // с балконами
-  'https://vinish-models.pages.dev/skyscrapers/glass-office-tower.glb',
-  'https://vinish-models.pages.dev/skyscrapers/concrete-tower.glb'
+  '/models/residential-tower.glb', // с балконами
+  '/models/glass-office-tower.glb',
+  '/models/concrete-tower.glb'
 ];
 
 function addThreeTowers(){
-  // ждём загрузки Three.js (модуль)
   if(typeof THREE === 'undefined' || typeof GLTFLoader === 'undefined'){
     setTimeout(addThreeTowers, 80);
     return;
   }
   if(map.getLayer('3d-towers')) return;
 
+  // Первые четыре адреса — отдельные архитектурные модели Lazurny Kvartal.
+  // Остальные четыре точки остаются явно демонстрационными и используют
+  // исходные универсальные GLB-модели.
+  const MODEL_URLS = [
+    '/models/lazurny-5a.glb',
+    '/models/lazurny-5d.glb',
+    '/models/lazurny-5e.glb',
+    '/models/lazurny-5g.glb',
+    '/models/residential-tower.glb',
+    '/models/glass-office-tower.glb',
+    '/models/concrete-tower.glb',
+    '/models/residential-tower.glb'
+  ];
+
   const layer = {
     id: '3d-towers',
     type: 'custom',
     renderingMode: '3d',
-    onAdd(map, gl){
-      this.map = map;
+
+    onAdd(mapInstance, gl){
+      this.map = mapInstance;
       this.camera = new THREE.Camera();
       this.scene = new THREE.Scene();
+      this.towers = [];
+      this.failedModels = [];
 
-      const amb = new THREE.AmbientLight(0xffffff, 0.7);
-      this.scene.add(amb);
-      const dir = new THREE.DirectionalLight(0xffffff, 0.95);
-      dir.position.set(60, 100, 40);
-      this.scene.add(dir);
-      const dir2 = new THREE.DirectionalLight(0xb0d0ff, 0.4);
-      dir2.position.set(-50, 50, -70);
-      this.scene.add(dir2);
+      // Не меняем проверенную локальную систему координат:
+      // вершины остаются в метрах около общей точки привязки.
+      this.anchor = maplibregl.MercatorCoordinate.fromLngLat(TW[0].c, 0);
+      this.meterScale = this.anchor.meterInMercatorCoordinateUnits();
+      this.anchorTransform = new THREE.Matrix4()
+        .makeTranslation(this.anchor.x, this.anchor.y, this.anchor.z)
+        .scale(new THREE.Vector3(this.meterScale, -this.meterScale, this.meterScale));
+
+      this.scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x64594e, 1.65));
+      const sun = new THREE.DirectionalLight(0xfff1dc, 2.15);
+      sun.position.set(-90, -110, 170);
+      this.scene.add(sun);
+      const fill = new THREE.DirectionalLight(0xa9d9f2, 1.0);
+      fill.position.set(100, 70, 90);
+      this.scene.add(fill);
 
       this.renderer = new THREE.WebGLRenderer({
-        canvas: map.getCanvas(),
+        canvas: mapInstance.getCanvas(),
         context: gl,
-        antialias: true
+        antialias: true,
+        alpha: true
       });
       this.renderer.autoClear = false;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.12;
 
-      this.models = [];
       const loader = new GLTFLoader();
-
-      // модели в метрах. Подгоняем масштаб под наши этажи
-      const scales = [0.78, 0.68, 0.88];
-      const rotations = [TW[0].rot * Math.PI/180, TW[1].rot * Math.PI/180, TW[2].rot * Math.PI/180];
+      const maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
       TW.forEach((t, i) => {
-        const url = MODEL_URLS[i % MODEL_URLS.length];
-        loader.load(url, (gltf) => {
-          const model = gltf.scene.clone();
-          model.traverse(c => {
-            if(c.isMesh){
-              c.castShadow = true;
-              c.receiveShadow = true;
-              if(c.material) c.material.side = THREE.DoubleSide;
-            }
+        const url = MODEL_URLS[i];
+        loader.load(url, gltf => {
+          const model = gltf.scene;
+          model.updateMatrixWorld(true);
+
+          const bounds = new THREE.Box3().setFromObject(model);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          bounds.getSize(size);
+          bounds.getCenter(center);
+
+          if (![size.x, size.y, size.z].every(Number.isFinite) ||
+              size.x < 0.01 || size.y < 0.01 || size.z < 0.01) {
+            this.failedModels.push(url);
+            console.error('Karta: некорректная геометрия GLB:', url);
+            return;
+          }
+
+          const targetW = t.w * 1.05;
+          const targetD = t.d * 1.05;
+          const targetH = t.fl * 3.0;
+
+          // Один коэффициент на все оси: фасад и пропорции не растягиваются.
+          // Для демонстрационных GLB допускаем немного более свободный footprint.
+          const footprintAllowance = i >= 4 ? 1.12 : 1.0;
+          const uniformScale = Math.min(
+            targetH / size.y,
+            targetW * footprintAllowance / size.x,
+            targetD * footprintAllowance / size.z
+          );
+
+          model.scale.setScalar(uniformScale);
+          model.position.set(
+            -center.x * uniformScale,
+            -bounds.min.y * uniformScale,
+            -center.z * uniformScale
+          );
+
+          // Сохраняем исходные PBR-текстуры и параметры материалов GLB.
+          // Исправляем только совместимость сторон и цветовое пространство.
+          model.traverse(object => {
+            if (!object.isMesh) return;
+            object.castShadow = false;
+            object.receiveShadow = false;
+            object.frustumCulled = true;
+
+            const polish = source => {
+              if (!source) return source;
+              const material = source.clone();
+              material.side = THREE.DoubleSide;
+              if (material.map) {
+                material.map.colorSpace = THREE.SRGBColorSpace;
+                material.map.anisotropy = maxAnisotropy;
+              }
+              if (material.emissiveMap) {
+                material.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+                material.emissiveMap.anisotropy = maxAnisotropy;
+              }
+              if (material.normalMap) material.normalMap.anisotropy = maxAnisotropy;
+              material.needsUpdate = true;
+              return material;
+            };
+
+            object.material = Array.isArray(object.material)
+              ? object.material.map(polish)
+              : polish(object.material);
           });
+
           const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
-          const meter = mc.meterInMercatorCoordinateUnits();
-          const s = meter * scales[i];
-          model.scale.set(s, s, s);
-          model.position.set(mc.x, mc.y, mc.z);
-          // модели +Y up → в mercator Z вверх
-          model.rotation.set(Math.PI/2, rotations[i], 0);
-          this.scene.add(model);
-          this.models.push(model);
-          map.triggerRepaint();
-        }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
+          const yaw = (t.rot || 0) * Math.PI / 180;
+          const local = new THREE.Matrix4()
+            .makeTranslation(
+              (mc.x - this.anchor.x) / this.meterScale,
+              -(mc.y - this.anchor.y) / this.meterScale,
+              (mc.z - this.anchor.z) / this.meterScale
+            )
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
+            .multiply(new THREE.Matrix4().makeRotationY(yaw));
+
+          const root = new THREE.Group();
+          root.matrixAutoUpdate = false;
+          root.matrix.copy(local);
+          root.add(model);
+          root.updateMatrixWorld(true);
+          root.userData.towerId = t.id;
+          root.userData.modelUrl = url;
+          root.userData.isDemo = i >= 4;
+          this.scene.add(root);
+          this.towers.push(root);
+          mapInstance.triggerRepaint();
+        }, undefined, error => {
+          this.failedModels.push(url);
+          console.error('Karta: не удалось загрузить GLB:', url, error);
+        });
       });
     },
+
     render(gl, matrix){
-      const m = new THREE.Matrix4().fromArray(matrix);
-      this.camera.projectionMatrix = m;
+      if (!this.towers || !this.towers.length) return;
+
+      // LOD по дистанции: на общем плане оставляем городскую геометрию карты,
+      // а детальные GLB включаем при приближении к жилому комплексу.
+      const showArchitecturalModels = this.map.getZoom() >= 15.0;
+      this.towers.forEach(root => { root.visible = showArchitecturalModels; });
+      if (!showArchitecturalModels) return;
+
+      // Локальный origin перемножается с камерой на CPU в double precision.
+      // Это сохраняет точность вершин при приближении к фасадам.
+      this.camera.projectionMatrix.fromArray(matrix).multiply(this.anchorTransform);
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+      this.camera.matrixWorld.identity();
+      this.camera.matrixWorldInverse.identity();
+
+      // Карта и Three.js используют один WebGL-контекст.
+      // Сбрасываем состояние до и после рендера, не очищая общий depth buffer.
       this.renderer.resetState();
       this.renderer.render(this.scene, this.camera);
-      this.map.triggerRepaint();
+      this.renderer.resetState();
     }
   };
 
   map.addLayer(layer);
 }
-
 /* стиль карты */
 const m1=$('m1'),m2=$('m2');
 function setStyle(s,a,b){
