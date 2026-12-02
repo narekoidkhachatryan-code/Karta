@@ -519,11 +519,11 @@ function addThreeTowers(){
         .scale(new THREE.Vector3(this.meterScale, -this.meterScale, this.meterScale));
 
       // Освещение PBR: мягкий небесный свет и два крупных источника.
-      this.scene.add(new THREE.HemisphereLight(0xdcecff, 0x55515a, 1.35));
-      const sun = new THREE.DirectionalLight(0xfff0d8, 2.25);
+      this.scene.add(new THREE.HemisphereLight(0xe6f1ff, 0x62584f, 1.55));
+      const sun = new THREE.DirectionalLight(0xfff3df, 2.55);
       sun.position.set(-120, -90, 180);
       this.scene.add(sun);
-      const fill = new THREE.DirectionalLight(0x9fcaff, 0.9);
+      const fill = new THREE.DirectionalLight(0xa9d5ef, 1.05);
       fill.position.set(110, 80, 95);
       this.scene.add(fill);
 
@@ -536,7 +536,7 @@ function addThreeTowers(){
       this.renderer.autoClear = false;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.12;
+      this.renderer.toneMappingExposure = 1.16;
       this.towers = [];
 
       const loader = new GLTFLoader();
@@ -696,6 +696,23 @@ function addThreeTowers(){
             box('Front narrow sunshade',W*.96,.055,.16,0,y,D/2+.35,frame);
             box('Rear narrow sunshade',W*.96,.055,.16,0,y,-D/2-.35,frame);
           }
+          // Дополнительная глубина фасада: задние лоджии, вертикальные ламели и карниз.
+          for(let f=2;f<floors-1;f+=2){
+            const y=base+(f+.5)*fh;
+            for(const n of [1,3,5,7]){
+              const x=-W/2+.5+(n+.5)*((W-1)/8),curve=bow(x),z=-D/2-curve-.78;
+              box('Rear balcony slab',((W-1)/8)*.78,.14,1.15,x,y-fh*.43,z,concrete);
+              box('Rear balcony glass railing',((W-1)/8)*.76,.72,.055,x,y-fh*.12,z-.55,glass2);
+              box('Rear balcony handrail',((W-1)/8)*.78,.045,.07,x,y+.25,z-.58,frame);
+            }
+          }
+          for(let n=0;n<7;n++){
+            const x=-W*.43+n*W*.143;
+            box('Vertical facade sun louvre',.075,H-base-roof,.22,x,base+(H-base-roof)/2,D/2+1.02,frame);
+          }
+          box('Roof coping front',W+.65,.12,.42,0,H+.72,D/2,frame);
+          box('Roof coping rear',W+.65,.12,.42,0,H+.72,-D/2,frame);
+          box('Roof terrace deck',W*.72,.12,D*.62,0,H+.06,-D*.08,concrete);
 
           model.traverse(o=>{
             if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}
@@ -712,6 +729,75 @@ function addThreeTowers(){
           root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);
           map.triggerRepaint();
           return;
+        }
+
+        // Вторая башня — отдельная архитектура: светлый камень, бронзовые детали,
+        // ступенчатый верх и лоджии с чередующимся ритмом.
+        if (i === 1) {
+          const model=new THREE.Group(),W=t.w*.9,D=t.d*.9,H=t.fl*3.15,floors=t.fl,base=3.8,roof=3.2,fh=(H-base-roof)/floors;
+          const mat=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r});
+          const stone=mat(0xc9bba8,.08,.82),ivory=mat(0xe8dfd1,.14,.58),bronze=mat(0x927b62,.62,.34);
+          const glass=new THREE.MeshPhysicalMaterial({color:0x477d8a,metalness:.24,roughness:.16,clearcoat:1,clearcoatRoughness:.1,reflectivity:.9});
+          const glassLight=new THREE.MeshPhysicalMaterial({color:0x9bb9bd,metalness:.12,roughness:.22,clearcoat:.85});
+          const dark=mat(0x263b46,.52,.3),warm=new THREE.MeshStandardMaterial({color:0xffd6a0,emissive:0x9a5520,emissiveIntensity:.28,roughness:.32});
+          const box=(name,sx,sy,sz,x,y,z,material,ry=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);o.name=name;o.position.set(x,y,z);o.rotation.y=ry;model.add(o);return o;};
+          const panes=[],frames=[],dummy=new THREE.Object3D();
+          const inst=(arr,x,y,z,sx,sy,sz,ry=0)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,ry,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();arr.push(dummy.matrix.clone());};
+          const scale=f=>f<=5?1:f<=12?.94:f<=17?.82:.7;
+          box('Second tower core',W*.88,H-.15,D*.88,0,H/2,0,stone);
+          box('Second tower commercial podium',W+1.4,base,D+1.3,0,base/2,0,dark);
+          for(let f=1;f<=floors;f++){
+            const k=scale(f),fw=W*k,fd=D*k,y=base+(f-.5)*fh,count=7,ww=(fw-1.5)/count;
+            for(const side of [-1,1]){
+              for(let n=0;n<count;n++){
+                const x=-fw/2+.75+(n+.5)*ww,z=side*(fd/2+.14);
+                inst(panes,x,y,z,ww*.78,fh*.61,.12);
+                const q=.065;
+                inst(frames,x-ww*.39,y,z,q,fh*.68,.16);inst(frames,x+ww*.39,y,z,q,fh*.68,.16);
+                inst(frames,x,y-fh*.32,z,ww*.82,q,.16);inst(frames,x,y+fh*.32,z,ww*.82,q,.16);
+                if((f+n)%11===0)inst(panes,x,y,z+.025,ww*.72,fh*.56,.04);
+                if(f>2&&f<floors-1&&(n===1||n===4||n===6)&&f%2===0){
+                  box('Second tower balcony slab',ww*.92,.16,1.35,x,y-fh*.42,side*(fd/2+.78),stone);
+                  box('Second tower balcony glass',ww*.88,.82,.07,x,y-fh*.12,side*(fd/2+1.4),glassLight);
+                  box('Second tower balcony handrail',ww*.9,.045,.09,x,y+.3,side*(fd/2+1.43),bronze);
+                }
+              }
+            }
+            for(const side of [-1,1])for(let n=0;n<5;n++){
+              const z=-fd/2+.7+(n+.5)*(fd-1.4)/5,x=side*(fw/2+.14);
+              inst(panes,x,y,z,.12,fh*.6,(fd-1.4)/5*.76,Math.PI/2);
+              inst(frames,x,y,z-(fd-1.4)/10,.16,fh*.68,.06,Math.PI/2);
+              inst(frames,x,y,z+(fd-1.4)/10,.16,fh*.68,.06,Math.PI/2);
+            }
+            box('Second tower front floor belt',fw+.25,.12,.28,0,base+f*fh,fd/2+.08,ivory);
+            box('Second tower rear floor belt',fw+.25,.12,.28,0,base+f*fh,-fd/2-.08,ivory);
+            box('Second tower left floor belt',.28,.12,fd+.25,-fw/2-.08,base+f*fh,0,ivory);
+            box('Second tower right floor belt',.28,.12,fd+.25,fw/2+.08,base+f*fh,0,ivory);
+          }
+          const pMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,.1),glass,panes.length);
+          panes.forEach((m,n)=>pMesh.setMatrixAt(n,m));pMesh.instanceMatrix.needsUpdate=true;model.add(pMesh);
+          const fMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,.08),bronze,frames.length);
+          frames.forEach((m,n)=>fMesh.setMatrixAt(n,m));fMesh.instanceMatrix.needsUpdate=true;model.add(fMesh);
+          for(let n=0;n<5;n++){
+            const x=-W*.4+n*W*.2;
+            box('Second tower ivory vertical pier',.38,H-base-roof,.42,x,base+(H-base-roof)/2,D/2+.22,ivory);
+          }
+          box('Second tower lobby glazing',W*.62,2.65,.12,0,2.0,D/2+.42,glassLight);
+          for(let n=-4;n<=4;n++)box('Second tower lobby mullion',.055,2.7,.15,n*W*.075,2.0,D/2+.5,bronze);
+          box('Second tower entrance canopy',W*.42,.2,1.55,0,3.45,D/2+.78,bronze);
+          box('Second tower entrance door',1.55,2.25,.1,0,1.82,D/2+.58,dark);
+          box('Second tower roof terrace',W*.76,.16,D*.7,0,H+.02,0,stone);
+          box('Second tower rooftop penthouse',W*.48,2.15,D*.5,0,H+1.12,-D*.08,ivory);
+          box('Second tower roof front parapet',W*.8,.72,.18,0,H+.38,D*.36,ivory);
+          box('Second tower roof rear parapet',W*.8,.72,.18,0,H+.38,-D*.36,ivory);
+          for(let n=0;n<4;n++)box('Second tower roof screen',.12,2.1,.14,-W*.18+n*W*.12,H+1.65,D*.2,bronze);
+          for(const sx of [-1,1])for(const sz of [-1,1])box('Second tower corner glazing',.16,H-base-roof,.16,sx*(W/2+.17),base+(H-base-roof)/2,sz*(D/2+.17),glassLight);
+          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
+          const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0),yaw=(t.rot||0)*Math.PI/180;
+          const local=new THREE.Matrix4().makeTranslation((mc.x-this.anchor.x)/this.meterScale,-(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2)).multiply(new THREE.Matrix4().makeRotationY(yaw));
+          const root=new THREE.Group();root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
+          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);map.triggerRepaint();return;
         }
 
         loader.load(url, (gltf) => {
