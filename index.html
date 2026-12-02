@@ -76,7 +76,7 @@ window.GLTFLoader = GLTFLoader;
 /* ===== НАСТРОЙКИ КОМПЛЕКСА (меняйте под клиента) ===== */
 const NAME='ЖК «Пример»';
 const TW=[
-  {id:'A',c:[71.4262,51.1318],w:36,d:27,rot:18,fl:28},
+  {id:'A',c:[71.4262,51.1318],w:36,d:27,rot:18,fl:24},
   {id:'B',c:[71.4294,51.1298],w:29,d:25,rot:32,fl:20},
   {id:'C',c:[71.4228,51.1296],w:32,d:32,rot:8,fl:34},
   {id:'D',c:[71.4245,51.1328],w:27,d:25,rot:42,fl:24},
@@ -544,6 +544,145 @@ function addThreeTowers(){
 
       TW.forEach((t, i) => {
         const url = MODEL_URLS[i % MODEL_URLS.length];
+
+        // Первая башня: отдельная детализированная геометрия по официальным
+        // фотографиям Лазурного квартала. Не добавляем поверх неё старые
+        // универсальные окна/балконы — это исключает наложения фасадов.
+        if (i === 0) {
+          const model = new THREE.Group();
+          const W = t.w * 0.88, D = t.d * 0.88, H = t.fl * 3.15;
+          const floors = t.fl, floorH = (H - 7.2) / floors;
+          const glass = new THREE.MeshPhysicalMaterial({
+            color: 0x245b78, metalness: 0.42, roughness: 0.22,
+            clearcoat: 0.75, clearcoatRoughness: 0.18,
+            side: THREE.DoubleSide, transparent: false
+          });
+          const glassAlt = new THREE.MeshPhysicalMaterial({
+            color: 0x4b91ad, metalness: 0.34, roughness: 0.25,
+            clearcoat: 0.7, side: THREE.DoubleSide
+          });
+          const ivory = new THREE.MeshStandardMaterial({
+            color: 0xe1dfd3, metalness: 0.12, roughness: 0.48
+          });
+          const alloy = new THREE.MeshStandardMaterial({
+            color: 0x9bafb7, metalness: 0.7, roughness: 0.28
+          });
+          const champagne = new THREE.MeshStandardMaterial({
+            color: 0xb99a62, metalness: 0.58, roughness: 0.32
+          });
+          const podiumMat = new THREE.MeshStandardMaterial({
+            color: 0x46545b, roughness: 0.68
+          });
+          const box = (name, sx, sy, sz, x, y, z, mat, ry=0) => {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
+            mesh.name = name;
+            mesh.position.set(x,y,z);
+            mesh.rotation.y = ry;
+            mesh.castShadow = false;
+            mesh.receiveShadow = false;
+            model.add(mesh);
+            return mesh;
+          };
+
+          // Тёмный коммерческий стилобат.
+          box('Podium', W+1.5, 4.2, D+1.2, 0, 2.1, 0, podiumMat);
+          for(let n=0;n<12;n++){
+            const x=-W/2+1.4+n*(W-2.8)/11;
+            box('Podium glazing', Math.max(0.8,W/15), 2.75, 0.12,
+                x, 2.05, D/2+0.67, glassAlt);
+            box('Podium mullion', 0.07, 2.95, 0.15,
+                x+W/30, 2.05, D/2+0.75, alloy);
+          }
+
+          // Выпуклая голубая стеклянная стена с отдельными окнами по этажам.
+          const bays=20;
+          const bow=x=>2.7*(1-Math.pow(2*x/W,2));
+          for(let f=0;f<floors;f++){
+            const y=4.2+(f+0.5)*floorH;
+            for(let j=0;j<bays;j++){
+              const x0=-W/2+W*j/bays, x1=-W/2+W*(j+1)/bays;
+              const x=(x0+x1)/2, z=D/2+bow(x);
+              const width=(x1-x0)-0.10;
+              const slope=4*2.7*x/(W*W);
+              const yaw=Math.atan(slope);
+              box('Curved blue glass panel',width,floorH*0.78,0.12,
+                  x,y,z,(f+j)%8===0?glassAlt:glass,yaw);
+            }
+            // Непрерывный тонкий горизонтальный пояс каждого этажа.
+            for(let j=0;j<bays;j++){
+              const x0=-W/2+W*j/bays, x1=-W/2+W*(j+1)/bays;
+              const x=(x0+x1)/2, z=D/2+bow(x)+0.10;
+              box('Facade floor mullion',x1-x0+0.025,0.095,0.12,
+                  x,y+floorH*0.42,z,alloy,Math.atan(4*2.7*x/(W*W)));
+            }
+          }
+
+          // Боковые стеклянные плоскости и этажные разделители.
+          for(const side of [-1,1]){
+            for(let f=0;f<floors;f++){
+              const y=4.2+(f+0.5)*floorH;
+              box('Side blue glazing',0.12,floorH*0.78,D-1.0,
+                  side*(W/2+0.04),y,0,glass);
+              box('Side floor band',0.18,0.095,D-0.8,
+                  side*(W/2+0.08),y+floorH*0.42,0,alloy);
+            }
+            box('Ivory side pier',0.42,H-4,0.52,
+                side*(W/2+0.12),H/2+1.2,0,ivory);
+          }
+
+          // Светлые вертикальные рёбра, характерные для фасада комплекса.
+          for(let n=0;n<9;n++){
+            const x=-W/2+n*W/8, z=D/2+bow(x)+0.22;
+            box('Ivory vertical facade rib',0.34,H-2.4,0.38,
+                x,H/2+2.8,z,ivory,Math.atan(4*2.7*x/(W*W)));
+          }
+
+          // Выступающие балконы с голубыми стеклянными ограждениями.
+          for(let f=2;f<floors-1;f+=2){
+            const y=4.2+f*floorH;
+            for(let n=0;n<6;n++){
+              const x=-W*0.34+n*W*0.136, z=D/2+bow(x)+0.72;
+              box('Balcony slab',W*0.105,0.16,1.18,x,y,z,ivory);
+              box('Balcony glass rail',W*0.102,0.72,0.07,x,y+0.42,z+0.53,glassAlt);
+            }
+          }
+
+          // Верхняя декоративная «парусная» корона.
+          box('Roof crown base',W*0.76,0.85,D*0.72,0,H+1.5,0,ivory);
+          for(let n=0;n<7;n++){
+            const x=-W*0.34+n*W*0.113;
+            const h=5.0+2.5*Math.sin((n+1)/8*Math.PI);
+            const fin=box('Sail crown fin',0.34,h,0.92,x,H+1.8+h/2,0,
+                          n===0||n===6?champagne:ivory);
+            fin.rotation.z=(-12+n*4)*Math.PI/180;
+          }
+          box('Champagne crown front trim',W*0.82,0.2,0.22,
+              0,H+1.95,D*0.36,champagne);
+
+          model.traverse(o=>{
+            if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}
+          });
+          const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0);
+          const yaw=(t.rot||0)*Math.PI/180;
+          const local=new THREE.Matrix4()
+            .makeTranslation(
+              (mc.x-this.anchor.x)/this.meterScale,
+              -(mc.y-this.anchor.y)/this.meterScale,
+              (mc.z-this.anchor.z)/this.meterScale
+            )
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2))
+            .multiply(new THREE.Matrix4().makeRotationY(yaw));
+          const root=new THREE.Group();
+          root.matrixAutoUpdate=false;
+          root.matrix.copy(local);
+          root.add(model);
+          root.updateMatrixWorld(true);
+          this.scene.add(root);
+          this.towers.push(root);
+          map.triggerRepaint();
+          return;
+        }
+
         loader.load(url, (gltf) => {
           const model = gltf.scene;
           model.updateMatrixWorld(true);
