@@ -91,19 +91,33 @@ const NAME='ЖК «Лазурный квартал»';
   Размеры и этажность — рабочие параметры 3D-модели; контуры уточняются
   по спутниковой подложке и будут корректироваться отдельно.
 */
+/*
+  Лазурный квартал: семь основных башенных корпусов с разной этажностью.
+  Координаты 5, 5А, 5В, 5Г, 5Д и 5Е привязаны к адресным точкам.
+  Точка 5Б ориентировочная: публичная адресная карточка не дала точный центр здания.
+  Контуры пятен застройки и углы поворота требуют финальной сверки со спутниковыми контурами.
+*/
+/*
+  Лазурный квартал: адресный перечень комплекса из 12 домов.
+  Точки 5Б и 7Б ориентировочные: в открытой адресной карточке не найден
+  однозначный центр конкретного корпуса. Остальные точки взяты из адресных
+  координат; пятна застройки и углы поворота всё ещё требуют сверки с кадастром.
+*/
 const TW=[
-  {id:'1',address:'ул. Сарайшык, 5А',c:[71.424276,51.135787],w:28,d:25,rot:0,fl:22},
-  {id:'2',address:'ул. Сарайшык, 5Д',c:[71.421159,51.136657],w:28,d:25,rot:0,fl:23},
-  {id:'3',address:'ул. Сарайшык, 5Е',c:[71.422192,51.136839],w:28,d:25,rot:0,fl:24},
-  // 5Г — адресная точка Яндекс Карт; этажность и габариты пока рабочие.
-  {id:'4',address:'ул. Сарайшык, 5Г',c:[71.421320,51.136347],w:26,d:24,rot:0,fl:21},
-  // Четыре дополнительные демонстрационные точки; их точные пятна застройки не подтверждены.
-  {id:'5',address:'Дополнительный корпус A',c:[71.425021,51.136199],w:22,d:20,rot:8,fl:22},
-  {id:'6',address:'Дополнительный корпус B',c:[71.423400,51.137250],w:20,d:23,rot:-7,fl:18},
-  {id:'7',address:'Дополнительный корпус C',c:[71.423900,51.136800],w:23,d:19,rot:12,fl:24},
-  {id:'8',address:'Дополнительный корпус D',c:[71.423000,51.135500],w:19,d:22,rot:-10,fl:16}
+  {id:'1',address:'ул. Сарайшык, 5',c:[71.422731,51.135928],w:71,d:23.7,rot:-2,fl:14,style:'wing',model:'/models/lazurny-wing-5.glb?v=11'},
+  {id:'2',address:'ул. Сарайшык, 5А',c:[71.424276,51.135787],w:28,d:24,rot:0,fl:22,model:'/models/lazurny-5a.glb?v=11'},
+  {id:'3',address:'ул. Сарайшык, 5Б',c:[71.423620,51.136180],w:27,d:23,rot:0,fl:22,approx:true,model:'/models/lazurny-5e.glb?v=11'},
+  {id:'4',address:'ул. Сарайшык, 5В',c:[71.425021,51.136199],w:27,d:24,rot:0,fl:22,flApprox:true,model:'/models/lazurny-5d.glb?v=11'},
+  {id:'5',address:'ул. Сарайшык, 5Г',c:[71.421320,51.136347],w:27,d:24,rot:0,fl:21,flApprox:true,model:'/models/lazurny-5g.glb?v=11'},
+  {id:'6',address:'ул. Сарайшык, 5Д',c:[71.421159,51.136657],w:28,d:24,rot:0,fl:23,flApprox:true,model:'/models/lazurny-5d.glb?v=11'},
+  {id:'7',address:'ул. Сарайшык, 5Е',c:[71.422192,51.136839],w:28,d:24,rot:0,fl:24,flApprox:true,model:'/models/lazurny-5e.glb?v=11'},
+  {id:'8',address:'ул. Сарайшык, 7',c:[71.427393,51.135109],w:30,d:23,rot:0,fl:14,flApprox:true,model:'/models/lazurny-5a.glb?v=11'},
+  {id:'9',address:'ул. Сарайшык, 7/2',c:[71.429055,51.135379],w:28,d:22,rot:0,fl:14,flApprox:true,model:'/models/lazurny-5g.glb?v=11'},
+  {id:'10',address:'ул. Сарайшык, 7/3',c:[71.427177,51.135838],w:29,d:22,rot:0,fl:14,flApprox:true,model:'/models/lazurny-5d.glb?v=11'},
+  {id:'11',address:'ул. Сарайшык, 7А',c:[71.425947,51.135532],w:28,d:22,rot:0,fl:14,flApprox:true,model:'/models/lazurny-5e.glb?v=11'},
+  {id:'12',address:'ул. Сарайшык, 7Б',c:[71.428120,51.135760],w:28,d:22,rot:0,fl:24,approx:true,model:'/models/lazurny-5a.glb?v=11'}
 ];
-const VIEW={center:[71.422542,51.136428],zoom:17.1,pitch:58,bearing:-35};
+const VIEW={center:[71.42525,51.13600],zoom:16.25,pitch:56,bearing:-35};
 /* ====================================================== */
 
 const M=111320;
@@ -223,11 +237,12 @@ function addAll(){
   if(!map.getSource('omt'))map.addSource('omt',{type:'vector',url:'https://tiles.openfreemap.org/planet'});
   
   // окружающие здания — более тёплый и современный вид
+  const districtMask={type:'Polygon',coordinates:[[[71.42025,51.13455],[71.43005,51.13455],[71.43005,51.13728],[71.42025,51.13728],[71.42025,51.13455]]]};
   if(!map.getLayer('b3d'))map.addLayer({
     id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:13,
-    // Убираем картографические объёмы под тремя детальными корпусами,
-    // чтобы не было наложения геометрии и мерцания.
-    filter:['!', ['any', ...TW.map(t=>['within', poly(t,-t.w*.58,-t.d*.58,t.w*.58,t.d*.58).geometry])]],
+    // Внутри всего квартала отключаем картографические коробки OMT.
+    // Они накладывались на GLB и давали лишние вертикальные стены за крышами.
+    filter:['!', ['within', districtMask]],
     paint:{
       'fill-extrusion-color':[
         'case',
@@ -237,7 +252,7 @@ function addAll(){
       ],
       'fill-extrusion-height':['coalesce',['get','render_height'],6],
       'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
-      'fill-extrusion-opacity':.92,
+      'fill-extrusion-opacity':.78,
       'fill-extrusion-vertical-gradient':true
     }
   });
@@ -325,18 +340,18 @@ function home(){
   P.innerHTML=`
     <div style="margin-bottom:14px">
       <h1>${NAME}</h1>
-      <div class="mut" style="margin-top:4px">Восемь демонстрационных корпусов с разной архитектурой. Выберите здание, чтобы приблизить его.</div>
+      <div class="mut" style="margin-top:4px">Лазурный квартал: отображены все 12 адресных позиций. Выберите дом, чтобы приблизить его.</div>
     </div>
     ${legend()}
     <div style="margin-top:8px">`+
     TW.map(t=>{
       const s=stat(t);
       return `<button class="row" data-t="${t.id}">
-        <span><b>Корпус ${t.id}</b><br><span class="mut">${t.address} · ${t.fl} этажей</span></span>
+        <span><b>Корпус ${t.id}</b><br><span class="mut">${t.address}${t.approx?' · точка ориентировочная':''} · ${t.fl} этажей${t.flApprox?' (оценка)':''}</span></span>
         <b style="color:#0ea5e9">свободно ${s.free} из ${s.n}</b>
       </button>`;
     }).join('')+`</div>
-    <div class="mut" style="margin-top:12px">Четыре дополнительных корпуса — демонстрационные модели; их точные пятна застройки ещё не сверены с проектной документацией.</div>`;
+    <div class="mut" style="margin-top:12px">Точки 5Б и 7Б ориентировочные. Для части адресов этажность также рабочая. Контуры, повороты и точные пятна застройки требуют сверки с кадастровыми или проектными планами.</div>`;
   wireLegend();
   P.querySelectorAll('.row').forEach(b=>b.onclick=()=>tower(TW.find(t=>t.id==b.dataset.t)));
 }
@@ -346,8 +361,8 @@ function tower(t){
   map.flyTo({center:t.c,zoom:18.3,pitch:66,bearing:map.getBearing(),duration:2200});
   P.innerHTML=`
     <button class="btn" id="b0" style="margin:0 0 14px">← Весь комплекс</button>
-    <h2>Башня ${t.id}</h2>
-    <div class="mut" style="margin:3px 0 12px">${t.fl} этажей · нажмите на квартиру на фасаде</div>
+    <h2>${t.address}</h2>
+    <div class="mut" style="margin:3px 0 12px">${t.fl} этажей${t.flApprox?' (этажность ориентировочная)':''} · нажмите на квартиру на фасаде</div>
     ${legend()}`;
   $('b0').onclick=home;
   wireLegend();
@@ -502,7 +517,7 @@ function light(v){
   if(visualLayer) updateThreeLighting(v);
   if(map.isStyleLoaded()){
     // более выразительный свет
-    const intensity=isNight?0.55:0.38;
+    const intensity=isNight?0.42:0.30;
     const az=90+v*1.9;
     map.setLight({
       anchor:'viewport',
@@ -550,16 +565,18 @@ function tuneMaterialForQuality(material, ultra){
   if(typeof material.metalness==='number') material.metalness=base.metalness??material.metalness;
   if('envMapIntensity' in material){
     const baseEnv=Number.isFinite(base.envMapIntensity)?base.envMapIntensity:1;
-    material.envMapIntensity=ultra?(glass?Math.max(baseEnv,3.15):metal?Math.max(baseEnv,2.1):Math.max(baseEnv,.95)):baseEnv;
+    material.envMapIntensity=ultra
+      ? (glass?Math.min(Math.max(baseEnv,.82),1.18):metal?Math.min(Math.max(baseEnv,.72),1.05):Math.min(Math.max(baseEnv,.42),.72))
+      : baseEnv;
   }
   if('clearcoat' in material && glass){
-    material.clearcoat=ultra?1:(base.clearcoat??material.clearcoat);
-    material.clearcoatRoughness=ultra?.025:(base.clearcoatRoughness??material.clearcoatRoughness);
+    material.clearcoat=ultra?.78:(base.clearcoat??material.clearcoat);
+    material.clearcoatRoughness=ultra?.075:(base.clearcoatRoughness??material.clearcoatRoughness);
   }
   if(glass){
     const baseOpacity=Number.isFinite(base.opacity)?base.opacity:1;
     material.transparent=true;
-    material.opacity=ultra?Math.max(.42,Math.min(baseOpacity*.88,.82)):baseOpacity;
+    material.opacity=ultra?Math.max(.52,Math.min(baseOpacity*.78,.74)):baseOpacity;
     material.depthWrite=false;
     material.depthTest=true;
   }
@@ -617,12 +634,12 @@ function createUltraPipeline(layer){
         uColor:{value:target.texture},
         uDepth:{value:target.depthTexture},
         uResolution:{value:new THREE.Vector2(2,2)},
-        uAO:{value:1.0},
-        uBloom:{value:0.8},
-        uExposure:{value:1.12},
-        uContrast:{value:1.055},
-        uSaturation:{value:1.08},
-        uSharpen:{value:0.12}
+        uAO:{value:0.58},
+        uBloom:{value:0.035},
+        uExposure:{value:0.82},
+        uContrast:{value:1.02},
+        uSaturation:{value:0.985},
+        uSharpen:{value:0.035}
       },
       vertexShader:`
         varying vec2 vUv;
@@ -737,7 +754,7 @@ function createUltraPipeline(layer){
     layer.renderUltraFrame=function(){
       if(!this.ultraRenderer || !this.ultraTarget) return;
       const rect=this.map.getContainer().getBoundingClientRect();
-      const ratio=Math.min(Math.max(window.devicePixelRatio||1,1),2.0);
+      const ratio=Math.min(Math.max(window.devicePixelRatio||1,1),2.4);
       const width=Math.max(2,Math.round(rect.width*ratio));
       const height=Math.max(2,Math.round(rect.height*ratio));
       if(width!==this.ultraSize.width || height!==this.ultraSize.height || ratio!==this.ultraSize.ratio){
@@ -786,14 +803,14 @@ function updateThreeLighting(v){
     layer.sunLight.position.set(Math.cos(az)*300,Math.sin(az)*300,altitude);
     layer.sunLight.target.position.set(0,0,18);
     layer.sunLight.color.set(isNight?0x9ab8e8:(v<30||v>62?0xffc28e:0xfff2de));
-    layer.sunLight.intensity=isNight?.38:(1.9+day*1.35);
+    layer.sunLight.intensity=isNight?.14:(0.66+day*.22);
     layer.sunLight.target.updateMatrixWorld(true);
     layer.sunLight.shadow.needsUpdate=true;
   }
-  if(layer.hemiLight) layer.hemiLight.intensity=isNight?.48:(.92+day*.32);
+  if(layer.hemiLight) layer.hemiLight.intensity=isNight?.22:(.46+day*.10);
   if(layer.fillLight){
     layer.fillLight.color.set(isNight?0x769bd8:0xa9d5ef);
-    layer.fillLight.intensity=isNight?.34:.62;
+    layer.fillLight.intensity=isNight?.10:.14;
   }
   if(layer.towers){
     layer.towers.forEach(root=>root.traverse(o=>{
@@ -801,7 +818,7 @@ function updateThreeLighting(v){
       const mats=Array.isArray(o.material)?o.material:[o.material];
       mats.forEach(m=>{
         if(m && m.userData && m.userData.kartaWarmInterior){
-          m.emissiveIntensity=visualMode==='ultra'?(isNight?.75:.10):0;
+          m.emissiveIntensity=visualMode==='ultra'?(isNight?.36:.035):0;
         }
       });
     }));
@@ -820,31 +837,31 @@ function applyVisualMode(layer){
   }
   const ultra=visualMode==='ultra';
   if(layer.scene){
-    layer.scene.environmentIntensity=ultra?2.45:1.28;
+    layer.scene.environmentIntensity=ultra?0.76:0.62;
     layer.scene.background=null;
   }
-  if(layer.hemiLight) layer.hemiLight.intensity=ultra?(isNight?.48:1.20):(isNight?.35:1.08);
+  if(layer.hemiLight) layer.hemiLight.intensity=ultra?(isNight?.25:.55):(isNight?.22:.46);
   if(layer.sunLight){
-    layer.sunLight.intensity=ultra?(isNight?.38:3.1):(isNight?.25:2.55);
-    layer.sunLight.shadow.mapSize.set(ultra?4096:1024,ultra?4096:1024);
-    layer.sunLight.shadow.camera.left=ultra?-210:-330;
-    layer.sunLight.shadow.camera.right=ultra?210:330;
-    layer.sunLight.shadow.camera.top=ultra?210:330;
-    layer.sunLight.shadow.camera.bottom=ultra?-210:-330;
+    layer.sunLight.intensity=ultra?(isNight?.14:.88):(isNight?.12:.72);
+    layer.sunLight.shadow.mapSize.set(ultra?3072:768,ultra?3072:768);
+    layer.sunLight.shadow.camera.left=ultra?-360:-420;
+    layer.sunLight.shadow.camera.right=ultra?360:420;
+    layer.sunLight.shadow.camera.top=ultra?360:420;
+    layer.sunLight.shadow.camera.bottom=ultra?-360:-420;
     layer.sunLight.shadow.camera.near=1;
     layer.sunLight.shadow.camera.far=850;
     layer.sunLight.shadow.camera.updateProjectionMatrix();
-    layer.sunLight.shadow.radius=ultra?6:3;
+    layer.sunLight.shadow.radius=ultra?5:3;
     layer.sunLight.shadow.bias=ultra?-.00010:-.00018;
     layer.sunLight.shadow.normalBias=ultra?.014:.025;
     layer.sunLight.shadow.needsUpdate=true;
     if(layer.sunLight.shadow.map){layer.sunLight.shadow.map.dispose();layer.sunLight.shadow.map=null;}
   }
-  if(layer.fillLight) layer.fillLight.intensity=ultra?(isNight?.34:.72):(isNight?.2:.55);
+  if(layer.fillLight) layer.fillLight.intensity=ultra?(isNight?.12:.16):(isNight?.10:.13);
   if(layer.renderer){
     layer.renderer.outputColorSpace=THREE.SRGBColorSpace;
     layer.renderer.toneMapping=THREE.ACESFilmicToneMapping;
-    layer.renderer.toneMappingExposure=1.02;
+    layer.renderer.toneMappingExposure=0.86;
     // Normal mode remains in MapLibre's shared framebuffer; Ultra is composited
     // by the independent transparent renderer above the satellite map.
     layer.renderer.shadowMap.enabled=false;
@@ -858,12 +875,12 @@ function applyVisualMode(layer){
     layer.ultraRenderer.shadowMap.needsUpdate=true;
     if(layer.ultraPostMaterial){
       const u=layer.ultraPostMaterial.uniforms;
-      u.uAO.value=ultra?1.0:0.0;
-      u.uBloom.value=ultra?1.0:0.0;
-      u.uExposure.value=ultra?1.18:1.0;
-      u.uContrast.value=ultra?1.065:1.0;
-      u.uSaturation.value=ultra?1.09:1.0;
-      u.uSharpen.value=ultra?.14:0.0;
+      u.uAO.value=ultra?0.58:0.0;
+      u.uBloom.value=ultra?0.035:0.0;
+      u.uExposure.value=ultra?0.82:0.90;
+      u.uContrast.value=ultra?1.02:1.0;
+      u.uSaturation.value=ultra?0.985:1.0;
+      u.uSharpen.value=ultra?.035:0.0;
     }
   }
   if(layer.groundShadow) layer.groundShadow.visible=ultra;
@@ -891,17 +908,8 @@ function setVisualMode(mode){
 }
 
 /* ===== 3D-модели башен (Three.js) ===== */
-// Отдельные фасадные модели для четырёх адресных корпусов комплекса.
-const MODEL_URLS = [
-  '/models/lazurny-5a.glb?v=8',
-  '/models/lazurny-5d.glb?v=8',
-  '/models/lazurny-5e.glb?v=8',
-  '/models/lazurny-5g.glb?v=8',
-  '/models/residential-tower.glb',
-  '/models/glass-office-tower.glb',
-  '/models/concrete-tower.glb',
-  '/models/concrete-tower.glb'
-];
+// Отдельная длинная модель для дома 5 и четыре варианта башенных фасадов для остальных адресных корпусов.
+const MODEL_URLS = TW.map(t => t.model);
 
 function addThreeTowers(){
   if(typeof THREE === 'undefined' || typeof GLTFLoader === 'undefined'){
@@ -938,7 +946,7 @@ function addThreeTowers(){
       fallbackEnv.mapping = THREE.EquirectangularReflectionMapping;
       fallbackEnv.colorSpace = THREE.SRGBColorSpace;
       this.scene.environment = fallbackEnv;
-      this.scene.environmentIntensity = 1.28;
+      this.scene.environmentIntensity = 0.72;
 
       const envLoader = new THREE.TextureLoader();
       envLoader.load('/assets/karta-urban-env.jpg', texture => {
@@ -949,7 +957,7 @@ function addThreeTowers(){
         texture.minFilter = THREE.LinearMipmapLinearFilter;
         texture.magFilter = THREE.LinearFilter;
         this.scene.environment = texture;
-        this.scene.environmentIntensity = 1.48;
+        this.scene.environmentIntensity = 0.82;
         applyVisualMode(this);
         this.map.triggerRepaint();
       }, undefined, err => {
@@ -960,7 +968,7 @@ function addThreeTowers(){
       // Sending absolute Mercator coordinates (~0.7) and tiny metre scales
       // to the GPU loses float32 precision at street-level zoom and causes
       // geometry to shimmer / collapse while zooming.
-      this.anchor = maplibregl.MercatorCoordinate.fromLngLat(TW[0].c, 0);
+      this.anchor = maplibregl.MercatorCoordinate.fromLngLat(VIEW.center, 0);
       this.meterScale = this.anchor.meterInMercatorCoordinateUnits();
       this.anchorTransform = new THREE.Matrix4()
         .makeTranslation(this.anchor.x, this.anchor.y, this.anchor.z)
@@ -1021,7 +1029,7 @@ function addThreeTowers(){
       // MapLibre's satellite raster is not a Three.js mesh, so it cannot receive
       // shadows by itself. This transparent plane adds only soft cast shadows.
       const groundShadowMaterial = new THREE.ShadowMaterial({
-        color: 0x17212a, opacity: 0.22, depthWrite: false
+        color: 0x17212a, opacity: 0.13, depthWrite: false
       });
       const groundShadow = new THREE.Mesh(
         new THREE.PlaneGeometry(900, 900), groundShadowMaterial
@@ -1041,459 +1049,44 @@ function addThreeTowers(){
       shadowCanvas.width = shadowCanvas.height = 256;
       const shadowCtx = shadowCanvas.getContext('2d');
       const shadowGradient = shadowCtx.createRadialGradient(128, 128, 18, 128, 128, 124);
-      shadowGradient.addColorStop(0, 'rgba(15,20,23,0.34)');
-      shadowGradient.addColorStop(0.48, 'rgba(15,20,23,0.20)');
-      shadowGradient.addColorStop(0.78, 'rgba(15,20,23,0.08)');
+      shadowGradient.addColorStop(0, 'rgba(15,20,23,0.24)');
+      shadowGradient.addColorStop(0.48, 'rgba(15,20,23,0.14)');
+      shadowGradient.addColorStop(0.78, 'rgba(15,20,23,0.05)');
       shadowGradient.addColorStop(1, 'rgba(15,20,23,0)');
       shadowCtx.fillStyle = shadowGradient;
       shadowCtx.fillRect(0, 0, 256, 256);
       const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
       shadowTexture.colorSpace = THREE.SRGBColorSpace;
       const shadowMaterial = new THREE.MeshBasicMaterial({
-        map: shadowTexture, color: 0x30363a, transparent: true, opacity: 0.19,
+        map: shadowTexture, color: 0x30363a, transparent: true, opacity: 0.12,
         depthWrite: false, side: THREE.DoubleSide
       });
 
       const loader = new GLTFLoader();
-      const scales = [0.78, 0.68, 0.88];
-      // Reuse one unit cube and batch repeated facade pieces into InstancedMesh:
-      // thousands of windows/panels become only a handful of draw calls.
-      const unitBoxGeometry = new THREE.BoxGeometry(1,1,1);
-      const batchBoxMeshes = group => {
-        const buckets = new Map();
-        const originals = group.children.filter(o => o.isMesh && o.geometry === unitBoxGeometry);
-        for (const o of originals) {
-          o.updateMatrix();
-          if (!buckets.has(o.material)) buckets.set(o.material, []);
-          buckets.get(o.material).push(o.matrix.clone());
-          group.remove(o);
+      const districtModelCache = new Map();
+      const loadDistrictModel = url => {
+        if (!districtModelCache.has(url)) {
+          districtModelCache.set(url, new Promise((resolve, reject) => {
+            loader.load(url, resolve, undefined, reject);
+          }));
         }
-        for (const [material, matrices] of buckets) {
-          const mesh = new THREE.InstancedMesh(unitBoxGeometry, material, matrices.length);
-          mesh.name = 'Batched architectural components';
-          matrices.forEach((m,n) => mesh.setMatrixAt(n,m));
-          mesh.instanceMatrix.needsUpdate = true;
-          mesh.frustumCulled = false;
-          group.add(mesh);
-        }
+        return districtModelCache.get(url);
       };
-
       TW.forEach((t, i) => {
         const url = MODEL_URLS[i % MODEL_URLS.length];
 
-        // Адресные корпуса 5А, 5Д, 5Е и 5Г загружаются из отдельных
-        // детализированных GLB-моделей. Их фасады не дублируются процедурно.
+        // Корпуса комплекса загружаются из четырёх отдельных
+        // детализированных GLB-моделей. Фасады не дублируются процедурно.
 
-        // Дополнительная группа: фасады собраны из полноценных оконных модулей,
-        // межэтажных плит, вертикальных пилонов, балконов и законченных кровель.
-        if(i>=4 && i<=7){
-          const model=new THREE.Group(),style=i-4;
-          const W=t.w*.9,D=t.d*.9,H=t.fl*2.95,base=5.0,fh=(H-2.6)/t.fl;
-          const mat=(c,m=.12,r=.58)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r});
-          const stone=[mat(0xd6d2c9),mat(0xbdb6aa),mat(0xd7dcdd),mat(0xc9bcae)][style];
-          const trim=[mat(0xf0eee8),mat(0xe4d9ca),mat(0xe8ecec),mat(0xe8ded1)][style];
-          const dark=mat(0x263b46,.42,.34);
-          const glass=[new THREE.MeshPhysicalMaterial({color:0x397f98,metalness:.2,roughness:.19,clearcoat:.9}),
-            new THREE.MeshPhysicalMaterial({color:0x526f7b,metalness:.22,roughness:.2,clearcoat:.85}),
-            new THREE.MeshPhysicalMaterial({color:0x1b455e,metalness:.35,roughness:.18,clearcoat:.95}),
-            new THREE.MeshPhysicalMaterial({color:0x6c9da7,metalness:.16,roughness:.22,clearcoat:.85})][style];
-          const metal=mat(0x9c805d,.62,.34);
-          const box=(name,x,y,z,sx,sy,sz,m,ry=0)=>{
-            const o=new THREE.Mesh(unitBoxGeometry,m);
-            o.name=name;o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.y=ry;model.add(o);return o;
-          };
-          const mass=(x,z,w,d,h,y=base+h/2,m=stone)=>{
-            box('Solid insulated facade volume',x,y,z,w,h,d,m);
-          };
-          // Архитектурная композиция: четыре различающихся силуэта.
-          if(style===0){
-            mass(0,0,W,D,H*.98);
-            mass(-W*.12,0,W*.72,D*.94,H*.14,base+H*.98+H*.07,trim);
-          }else if(style===1){
-            mass(-W*.16,-D*.12,W*.68,D*.72,H);
-            mass(W*.18,D*.16,W*.58,D*.68,H*.78,base+H*.39,trim);
-          }else if(style===2){
-            mass(0,0,W*.74,D*.78,H,base+H/2,dark);
-            mass(-W*.39,0,W*.2,D*.92,H,base+H/2,stone);
-            mass(W*.39,0,W*.2,D*.92,H*.86,base+H*.43,trim);
-          }else{
-            mass(0,0,W,D,H*.72);
-            mass(-W*.08,0,W*.84,D*.84,H*.28,base+H*.86,stone);
-            mass(W*.08,0,W*.68,D*.68,H*.14,base+H*1.07,trim);
-          }
-
-          // Полноценная сетка окон на всех четырёх фасадах с рамами и подоконниками.
-          const winMat=glass;
-          const frontX=style===2?W*.74:(style===1?W*.68:W*.88);
-          const frontD=style===2?D*.78:(style===1?D*.72:D);
-          const facadeCX=style===1?-W*.16:0,facadeCZ=style===1?-D*.12:0;
-          const nFront=style===2?5:7,nSide=5;
-          const drawFacade=(cx,cz,w,d,floors,topY=base+H)=>{
-            const fw=w/nFront,sd=d/nSide;
-            for(let f=0;f<floors;f++){
-              const y=base+(f+.5)*fh;
-              for(let n=0;n<nFront;n++){
-                const x=cx-w/2+(n+.5)*fw;
-                const z=cz+d/2+.085;
-                const ww=fw*.64,hh=fh*.56;
-                box('Blue insulated window',x,y,z,ww,hh,.12,winMat);
-                box('Window jamb',x-ww/2-.035,y,z,.07,hh+.12,.18,trim);
-                box('Window jamb',x+ww/2+.035,y,z,.07,hh+.12,.18,trim);
-                box('Window head',x,y+hh/2+.035,z,ww+.12,.07,.18,trim);
-                box('Window sill',x,y-hh/2-.035,z,ww+.16,.09,.2,metal);
-                box('Window centre mullion',x,y,z+.065,.045,hh,.04,dark);
-                const zr=cz-d/2-.085;
-                box('Rear blue window',x,y,zr,ww,hh,.12,winMat);
-                box('Rear window jamb left',x-ww/2-.035,y,zr,.07,hh+.12,.18,trim);
-                box('Rear window jamb right',x+ww/2+.035,y,zr,.07,hh+.12,.18,trim);
-                box('Rear window head',x,y+hh/2+.035,zr,ww+.12,.07,.18,trim);
-                box('Rear window sill',x,y-hh/2-.035,zr,ww+.16,.09,.2,metal);
-                box('Rear window centre mullion',x,y,zr-.065,.045,hh,.04,dark);
-              }
-              for(let n=0;n<nSide;n++){
-                const z=cz-d/2+(n+.5)*sd;
-                for(const sign of [-1,1]){
-                  const x=cx+sign*(w/2+.085),ww=sd*.64,hh=fh*.56;
-                  box('Side blue window',x,y,z,.12,hh,ww,winMat);
-                  box('Side window jamb',x,y,z-ww/2-.035,.18,hh+.12,.07,trim);
-                  box('Side window jamb',x,y,z+ww/2+.035,.18,hh+.12,.07,trim);
-                  box('Side window head',x,y+hh/2+.035,z,.18,.07,ww+.12,trim);
-                  box('Side window sill',x,y-hh/2-.035,z,.2,.09,ww+.16,metal);
-                  box('Side window centre mullion',x+sign*.065,y,z,.04,hh,.045,dark);
-                }
-              }
-              if(f%1===0){
-                box('Front floor slab',cx,base+(f+1)*fh,cz+d/2,w+.2,.13,.25,trim);
-                box('Rear floor slab',cx,base+(f+1)*fh,cz-d/2,w+.2,.13,.25,trim);
-                box('Left floor slab',cx-w/2,base+(f+1)*fh,cz,.25,.13,d+.2,trim);
-                box('Right floor slab',cx+w/2,base+(f+1)*fh,cz,.25,.13,d+.2,trim);
-              }
-            }
-          };
-          drawFacade(facadeCX,facadeCZ,frontX,frontD,t.fl);
-          // Вертикальные пилоны и выраженные углы, не плоские наклейки.
-          for(const sx of [-1,1])for(const sz of [-1,1]){
-            box('Full height concrete corner column',sx*(W/2-.65),base+H/2,sz*(D/2-.65),1.25,H+.3,1.25,trim);
-          }
-          // Коммерческий стилобат с витражами, колоннами и козырьком.
-          box('Podium base',0,base/2,0,W+3,base,D+3,stone);
-          for(let n=-4;n<=4;n++){
-            const x=n*(W+2)/9;
-            box('Podium shopfront glass',x,2.45,D/2+1.53,(W+2)/10,2.25,.12,glass);
-            box('Podium shopfront mullion',x-(W+2)/20,2.45,D/2+1.62,.07,2.35,.14,dark);
-          }
-          box('Podium entrance canopy',0,4.35,D/2+2.0,W*.48,.24,1.4,metal);
-          // Различные балконы и лоджии.
-          if(style===1||style===3){
-            for(let f=2;f<t.fl-1;f+=2){
-              const y=base+(f+.5)*fh;
-              for(let n=1;n<6;n+=2){
-                const x=-W*.38+n*W*.15;
-                box('Projecting balcony slab',x,y-.48,D/2+.62,W*.13,.16,1.25,trim);
-                box('Balcony glazing',x,y-.08,D/2+1.24,W*.13,.72,.06,glass);
-                box('Balcony handrail',x,y+.29,D/2+1.25,W*.13,.045,.08,metal);
-              }
-            }
-          }else{
-            for(let f=3;f<t.fl-1;f+=3){
-              const y=base+(f+.5)*fh;
-              box('Continuous recessed loggia',0,y,D/2+.22,W*.72,fh*.76,.22,glass);
-              box('Loggia slab',0,y-fh*.42,D/2+.55,W*.76,.13,.8,trim);
-            }
-          }
-          // Цельная несущая кровля: сплошная плита, четыре борта и угловые стыки.
-          // Размер плиты немного больше верхнего объёма, чтобы крыша не обрывалась сбоку.
-          const roofY=base+H*((style===0||style===3)?1.14:1);
-          box('Full continuous roof deck',0,roofY+.18,0,W*1.04,.38,D*1.04,trim);
-          box('Roof front parapet',0,roofY+.66,D*.51,W*1.04,.72,.3,trim);
-          box('Roof rear parapet',0,roofY+.66,-D*.51,W*1.04,.72,.3,trim);
-          box('Roof left parapet',-W*.51,roofY+.66,0,.3,.72,D*1.04,trim);
-          box('Roof right parapet',W*.51,roofY+.66,0,.3,.72,D*1.04,trim);
-          for(const sx of [-1,1])for(const sz of [-1,1]){
-            box('Roof parapet corner joint',sx*W*.51,roofY+.66,sz*D*.51,.34,.78,.34,stone);
-          }
-          if(style===0){
-            box('Roof pavilion',0,roofY+1.2,0,W*.34,1.7,D*.36,stone);
-            box('Roof crown accent',0,roofY+2.12,0,W*.42,.18,D*.42,metal);
-          }else if(style===1){
-            box('Stepped penthouse',-W*.12,roofY+1.15,0,W*.48,1.65,D*.55,stone);
-            box('Terrace canopy',W*.18,roofY+.95,0,W*.38,.16,D*.5,metal);
-          }else if(style===2){
-            box('Roof architectural frame',W*.2,roofY+1.4,0,.35,2.2,D*.68,trim);
-          }else{
-            box('Roof garden pavilion',0,roofY+1.1,0,W*.3,1.5,D*.32,stone);
-            box('Roof pergola beam',0,roofY+1.95,0,W*.52,.18,.22,metal);
-          }
-          batchBoxMeshes(model);
-          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
-          const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0),yaw=(t.rot||0)*Math.PI/180;
-          const local=new THREE.Matrix4().makeTranslation((mc.x-this.anchor.x)/this.meterScale,-(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
-            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2)).multiply(new THREE.Matrix4().makeRotationY(yaw));
-          const root=new THREE.Group();root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
-          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);applyVisualMode(this);this.renderer.shadowMap.needsUpdate=true;map.triggerRepaint();return;
-        }
-
-        // Детализированный жилой корпус: окна, простенки, балконы и кровля
-        // проработаны по всем четырём сторонам, включая задний фасад.
-        if (i === 0) {
-          const model=new THREE.Group();
-          const W=t.w*.88,D=t.d*.88,H=t.fl*3.15,floors=t.fl;
-          const base=4.2, roof=3.6, fh=(H-base-roof)/floors;
-          const bow=x=>1.0*(1-Math.pow(2*x/W,2));
-          const material=(color,metalness,roughness,extra={})=>
-            new THREE.MeshStandardMaterial({color,metalness,roughness,...extra});
-          const concrete=material(0xd1cec3,.08,.78);
-          const trim=material(0xe6e2d8,.18,.48);
-          const frame=material(0x9aafb7,.72,.27);
-          const dark=material(0x263f4d,.48,.34);
-          const spandrel=material(0x315b6d,.28,.4);
-          const glass=new THREE.MeshPhysicalMaterial({
-            color:0x39768d,metalness:.2,roughness:.19,clearcoat:.95,
-            clearcoatRoughness:.12,reflectivity:.82,side:THREE.DoubleSide
-          });
-          const glass2=new THREE.MeshPhysicalMaterial({
-            color:0x6698aa,metalness:.16,roughness:.23,clearcoat:.8,
-            side:THREE.DoubleSide
-          });
-          const lit=new THREE.MeshStandardMaterial({
-            color:0xffd7a0,emissive:0x9a4d1c,emissiveIntensity:.22,
-            metalness:.05,roughness:.3
-          });
-          const box=(name,sx,sy,sz,x,y,z,mat,ry=0)=>{
-            const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
-            m.name=name;m.position.set(x,y,z);m.rotation.y=ry;model.add(m);return m;
-          };
-
-          // Тёмная внутренняя конструкция и непрерывный стилобат.
-          box('Structural core',W-.45,H-.2,D-.45,0,H/2,0,material(0x354c58,.05,.9));
-          box('Podium',W+1,base,D+.9,0,base/2,0,material(0x344851,.18,.6));
-
-          // Функция создаёт полноценное окно с рамой и внутренним стеклом.
-          const windowUnit=(axis,sign,u,y,w,h,curve,lightOn)=>{
-            const front=axis==='front'||axis==='back';
-            const x=front?u:sign*(W/2+.13);
-            const z=front?sign*(D/2+curve+.16):u;
-            const paneMat=lightOn?lit:(Math.abs(Math.round(u*3))%4===0?glass2:glass);
-            box('Insulated glass window',w,h,.09,x,y,z,paneMat,front?0:Math.PI/2);
-            const dep=.14,b=.055;
-            if(front){
-              box('Window left frame',b,h+.1,dep,x-w/2,y,z,frame);
-              box('Window right frame',b,h+.1,dep,x+w/2,y,z,frame);
-              box('Window upper frame',w+.08,b,dep,x,y+h/2,z,frame);
-              box('Window sill',w+.1,b*1.4,dep,x,y-h/2,z,frame);
-              box('Window centre divider',.045,h,dep,x,y,z+.025,dark);
-            }else{
-              box('Window left frame',dep,h+.1,b,x,y,z-w/2,frame);
-              box('Window right frame',dep,h+.1,b,x,y,z+w/2,frame);
-              box('Window upper frame',dep,b,w+.08,x,y+h/2,z,frame);
-              box('Window sill',dep,b*1.4,w+.1,x,y-h/2,z,frame);
-              box('Window centre divider',dep,h,.045,x,y,z,dark);
-            }
-          };
-
-          // Передний и задний фасады: 8 оконных секций на каждом этаже.
-          for(const side of [1,-1]){
-            const bays=8,gap=.2,bw=(W-1)/bays;
-            for(let f=0;f<floors;f++){
-              const y=base+(f+.5)*fh;
-              for(let b=0;b<bays;b++){
-                const x=-W/2+.5+(b+.5)*bw,curve=bow(x);
-                const ww=bw-gap,wh=fh*.66;
-                windowUnit(side===1?'front':'back',side,x,y,ww,wh,curve,
-                  (f*7+b*3+(side===1?0:5))%21===0);
-                box('Facade spandrel panel',ww*.98,fh*.13,.11,x,y-fh*.39,
-                  side*(D/2+curve+.13),spandrel);
-                // Балконы распределены по фасаду, но не выступают чрезмерно.
-                if(side===1&&f>1&&f<floors-1&&(b===1||b===3||b===5||b===7)&&f%2===0){
-                  const bz=D/2+curve+.78;
-                  box('Balcony slab',ww*.9,.14,1.2,x,y-fh*.43,bz,concrete);
-                  box('Balcony glass railing',ww*.88,.76,.06,x,y-fh*.12,bz+.57,glass2);
-                  box('Balcony handrail',ww*.9,.045,.08,x,y+.28,bz+.57,frame);
-                  for(const e of [-1,1])
-                    box('Balcony side glass',.06,.7,1.08,x+e*ww*.44,y-fh*.12,bz,glass2);
-                }
-              }
-            }
-          }
-
-          // Оба боковых фасада: окна, металлические рамы и непрерывные простенки.
-          for(const side of [-1,1]){
-            const bays=4,gap=.18,bw=(D-.8)/bays;
-            for(let f=0;f<floors;f++){
-              const y=base+(f+.5)*fh;
-              for(let b=0;b<bays;b++){
-                const z=-D/2+.4+(b+.5)*bw;
-                windowUnit('side',side,z,y,bw-gap,fh*.64,0,(f*5+b*3)%25===0);
-                box('Side spandrel',.11,fh*.13,bw-gap,side*(W/2+.13),y-fh*.39,z,spandrel);
-              }
-            }
-            for(const edge of [-1,1])
-              box('Corner architectural pier',.42,H-base-roof+.3,.48,
-                side*(W/2+.13),base+(H-base-roof)/2,edge*(D/2+.13),trim);
-          }
-
-          // Межэтажные пояса по всем сторонам, чтобы этажи читались отдельно.
-          for(let f=0;f<=floors;f++){
-            const y=base+f*fh;
-            box('Front floor slab line',W+.25,.13,.38,0,y,D/2+.04,concrete);
-            box('Rear floor slab line',W+.25,.13,.38,0,y,-D/2-.04,concrete);
-            box('Left floor slab line',.38,.13,D+.25,-W/2-.04,y,0,concrete);
-            box('Right floor slab line',.38,.13,D+.25,W/2+.04,y,0,concrete);
-          }
-
-          // Вертикальные светлые пилоны и небольшие фасадные детали.
-          for(let n=0;n<5;n++){
-            const x=-W*.4+n*W*.2,z=D/2+bow(x)+.29;
-            box('Front ivory vertical pier',.34,H-base-roof+.5,.38,
-              x,base+(H-base-roof)/2,z,trim);
-          }
-          // Тонкая стеклянная линия на изогнутом фасаде подчёркивает форму.
-          for(const side of [1,-1]){
-            const pts=[];
-            for(let k=0;k<=48;k++){
-              const x=-W/2+k*W/48;
-              pts.push(new THREE.Vector3(x,base+(H-base-roof)/2,side*(D/2+bow(x)+.22)));
-            }
-            model.add(new THREE.Mesh(
-              new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),64,.025,5,false),frame));
-          }
-
-          // Входная группа с козырьком и витражным лобби.
-          box('Lobby glass wall',W*.58,2.65,.1,0,2.05,D/2+.5,glass2);
-          box('Entrance canopy',W*.34,.18,1.35,0,3.55,D/2+.75,dark);
-          for(let n=-3;n<=3;n++)
-            box('Lobby mullion',.055,2.75,.13,n*W*.083,2.05,D/2+.57,frame);
-          box('Entrance door',1.45,2.35,.08,0,1.9,D/2+.64,glass);
-
-          // Кровля: парапет, техническая надстройка, вентиляция и отливы.
-          box('Roof front parapet',W+.3,.78,.26,0,H+.28,D/2,trim);
-          box('Roof rear parapet',W+.3,.78,.26,0,H+.28,-D/2,trim);
-          box('Roof left parapet',.26,.78,D,-W/2,H+.28,0,trim);
-          box('Roof right parapet',.26,.78,D,W/2,H+.28,0,trim);
-          box('Roof penthouse',W*.46,2.0,D*.44,0,H+1.0,-D*.08,concrete);
-          for(let n=0;n<4;n++){
-            box('Ventilation equipment',.9,.65,.8,-W*.17+n*W*.115,H+2.35,-D*.16,dark);
-          }
-          for(let n=0;n<5;n++){
-            const x=-W*.28+n*W*.14;
-            box('Slim roof fin',.18,2.15,.2,x,H+1.8,D*.17,trim);
-          }
-          // Козырьки над окнами и водоотводы добавляют читаемую глубину.
-          for(let f=2;f<floors;f+=3){
-            const y=base+f*fh;
-            box('Front narrow sunshade',W*.96,.055,.16,0,y,D/2+.35,frame);
-            box('Rear narrow sunshade',W*.96,.055,.16,0,y,-D/2-.35,frame);
-          }
-          // Дополнительная глубина фасада: задние лоджии, вертикальные ламели и карниз.
-          for(let f=2;f<floors-1;f+=2){
-            const y=base+(f+.5)*fh;
-            for(const n of [1,3,5,7]){
-              const x=-W/2+.5+(n+.5)*((W-1)/8),curve=bow(x),z=-D/2-curve-.78;
-              box('Rear balcony slab',((W-1)/8)*.78,.14,1.15,x,y-fh*.43,z,concrete);
-              box('Rear balcony glass railing',((W-1)/8)*.76,.72,.055,x,y-fh*.12,z-.55,glass2);
-              box('Rear balcony handrail',((W-1)/8)*.78,.045,.07,x,y+.25,z-.58,frame);
-            }
-          }
-          for(let n=0;n<7;n++){
-            const x=-W*.43+n*W*.143;
-            box('Vertical facade sun louvre',.075,H-base-roof,.22,x,base+(H-base-roof)/2,D/2+1.02,frame);
-          }
-          box('Roof coping front',W+.65,.12,.42,0,H+.72,D/2,frame);
-          box('Roof coping rear',W+.65,.12,.42,0,H+.72,-D/2,frame);
-          box('Roof terrace deck',W*.72,.12,D*.62,0,H+.06,-D*.08,concrete);
-
-          model.traverse(o=>{
-            if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}
-          });
-          const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0);
-          const yaw=(t.rot||0)*Math.PI/180;
-          const local=new THREE.Matrix4()
-            .makeTranslation((mc.x-this.anchor.x)/this.meterScale,
-              -(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
-            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2))
-            .multiply(new THREE.Matrix4().makeRotationY(yaw));
-          const root=new THREE.Group();
-          root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
-          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);
-          map.triggerRepaint();
-          return;
-        }
-
-        // Вторая башня — отдельная архитектура: светлый камень, бронзовые детали,
-        // ступенчатый верх и лоджии с чередующимся ритмом.
-        if (i === 1) {
-          const model=new THREE.Group(),W=t.w*.9,D=t.d*.9,H=t.fl*3.15,floors=t.fl,base=3.8,roof=3.2,fh=(H-base-roof)/floors;
-          const mat=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r});
-          const stone=mat(0xc9bba8,.08,.82),ivory=mat(0xe8dfd1,.14,.58),bronze=mat(0x927b62,.62,.34);
-          const glass=new THREE.MeshPhysicalMaterial({color:0x477d8a,metalness:.24,roughness:.16,clearcoat:1,clearcoatRoughness:.1,reflectivity:.9});
-          const glassLight=new THREE.MeshPhysicalMaterial({color:0x9bb9bd,metalness:.12,roughness:.22,clearcoat:.85});
-          const dark=mat(0x263b46,.52,.3),warm=new THREE.MeshStandardMaterial({color:0xffd6a0,emissive:0x9a5520,emissiveIntensity:.28,roughness:.32});
-          const box=(name,sx,sy,sz,x,y,z,material,ry=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);o.name=name;o.position.set(x,y,z);o.rotation.y=ry;model.add(o);return o;};
-          const panes=[],frames=[],dummy=new THREE.Object3D();
-          const inst=(arr,x,y,z,sx,sy,sz,ry=0)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,ry,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();arr.push(dummy.matrix.clone());};
-          const scale=f=>f<=5?1:f<=12?.94:f<=17?.82:.7;
-          box('Second tower core',W*.88,H-.15,D*.88,0,H/2,0,stone);
-          box('Second tower commercial podium',W+1.4,base,D+1.3,0,base/2,0,dark);
-          for(let f=1;f<=floors;f++){
-            const k=scale(f),fw=W*k,fd=D*k,y=base+(f-.5)*fh,count=7,ww=(fw-1.5)/count;
-            for(const side of [-1,1]){
-              for(let n=0;n<count;n++){
-                const x=-fw/2+.75+(n+.5)*ww,z=side*(fd/2+.14);
-                inst(panes,x,y,z,ww*.78,fh*.61,.12);
-                const q=.065;
-                inst(frames,x-ww*.39,y,z,q,fh*.68,.16);inst(frames,x+ww*.39,y,z,q,fh*.68,.16);
-                inst(frames,x,y-fh*.32,z,ww*.82,q,.16);inst(frames,x,y+fh*.32,z,ww*.82,q,.16);
-                if((f+n)%11===0)inst(panes,x,y,z+.025,ww*.72,fh*.56,.04);
-                if(f>2&&f<floors-1&&(n===1||n===4||n===6)&&f%2===0){
-                  box('Second tower balcony slab',ww*.92,.16,1.35,x,y-fh*.42,side*(fd/2+.78),stone);
-                  box('Second tower balcony glass',ww*.88,.82,.07,x,y-fh*.12,side*(fd/2+1.4),glassLight);
-                  box('Second tower balcony handrail',ww*.9,.045,.09,x,y+.3,side*(fd/2+1.43),bronze);
-                }
-              }
-            }
-            for(const side of [-1,1])for(let n=0;n<5;n++){
-              const z=-fd/2+.7+(n+.5)*(fd-1.4)/5,x=side*(fw/2+.14);
-              inst(panes,x,y,z,.12,fh*.6,(fd-1.4)/5*.76,Math.PI/2);
-              inst(frames,x,y,z-(fd-1.4)/10,.16,fh*.68,.06,Math.PI/2);
-              inst(frames,x,y,z+(fd-1.4)/10,.16,fh*.68,.06,Math.PI/2);
-            }
-            box('Second tower front floor belt',fw+.25,.12,.28,0,base+f*fh,fd/2+.08,ivory);
-            box('Second tower rear floor belt',fw+.25,.12,.28,0,base+f*fh,-fd/2-.08,ivory);
-            box('Second tower left floor belt',.28,.12,fd+.25,-fw/2-.08,base+f*fh,0,ivory);
-            box('Second tower right floor belt',.28,.12,fd+.25,fw/2+.08,base+f*fh,0,ivory);
-          }
-          const pMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,.1),glass,panes.length);
-          panes.forEach((m,n)=>pMesh.setMatrixAt(n,m));pMesh.instanceMatrix.needsUpdate=true;model.add(pMesh);
-          const fMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,.08),bronze,frames.length);
-          frames.forEach((m,n)=>fMesh.setMatrixAt(n,m));fMesh.instanceMatrix.needsUpdate=true;model.add(fMesh);
-          for(let n=0;n<5;n++){
-            const x=-W*.4+n*W*.2;
-            box('Second tower ivory vertical pier',.38,H-base-roof,.42,x,base+(H-base-roof)/2,D/2+.22,ivory);
-          }
-          box('Second tower lobby glazing',W*.62,2.65,.12,0,2.0,D/2+.42,glassLight);
-          for(let n=-4;n<=4;n++)box('Second tower lobby mullion',.055,2.7,.15,n*W*.075,2.0,D/2+.5,bronze);
-          box('Second tower entrance canopy',W*.42,.2,1.55,0,3.45,D/2+.78,bronze);
-          box('Second tower entrance door',1.55,2.25,.1,0,1.82,D/2+.58,dark);
-          box('Second tower roof terrace',W*.76,.16,D*.7,0,H+.02,0,stone);
-          box('Second tower rooftop penthouse',W*.48,2.15,D*.5,0,H+1.12,-D*.08,ivory);
-          box('Second tower roof front parapet',W*.8,.72,.18,0,H+.38,D*.36,ivory);
-          box('Second tower roof rear parapet',W*.8,.72,.18,0,H+.38,-D*.36,ivory);
-          for(let n=0;n<4;n++)box('Second tower roof screen',.12,2.1,.14,-W*.18+n*W*.12,H+1.65,D*.2,bronze);
-          for(const sx of [-1,1])for(const sz of [-1,1])box('Second tower corner glazing',.16,H-base-roof,.16,sx*(W/2+.17),base+(H-base-roof)/2,sz*(D/2+.17),glassLight);
-          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
-          const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0),yaw=(t.rot||0)*Math.PI/180;
-          const local=new THREE.Matrix4().makeTranslation((mc.x-this.anchor.x)/this.meterScale,-(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
-            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2)).multiply(new THREE.Matrix4().makeRotationY(yaw));
-          const root=new THREE.Group();root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
-          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);map.triggerRepaint();return;
-        }
-
-        loader.load(url, (gltf) => {
-          const model = gltf.scene;
+        // Каждый физический корпус Лазурного квартала использует GLB.
+        // Старые процедурные коробки здесь отключены: они создавали цельные
+        // непрозрачные ядра за окнами и дублировали фасадную геометрию.
+        loadDistrictModel(url).then((gltf) => {
+          const model = gltf.scene.clone(true);
           model.updateMatrixWorld(true);
 
-          // Измеряем исходную GLB-модель и нормализуем её под реальные
-          // габариты конкретной башни. У моделей вертикальная ось — Y.
+          // Измеряем исходную GLB-модель и подгоняем под габариты адресного корпуса.
+          // Для дома 5 используется отдельная вытянутая 14-этажная модель крыла.
           const bounds = new THREE.Box3().setFromObject(model);
           const size = new THREE.Vector3();
           const center = new THREE.Vector3();
@@ -1512,9 +1105,10 @@ function addThreeTowers(){
           const targetD = t.d * 0.88;
           const targetH = t.fl * 3.15;
           const sx = targetW / size.x;
-          // The address GLBs already use metre-scale floor heights. Keep Y at 1
-          // so the repeated storeys, balconies and crown are not compressed.
-          const sy = i < 4 ? 1.0 : targetH / size.y;
+          // Fit each district building to its documented storey count.
+          // This corrects the roof height and prevents tall models from floating
+          // above the satellite footprint or being stretched beyond their floors.
+          const sy = targetH / size.y;
           const sz = targetD / size.z;
 
           model.position.set(
@@ -1525,11 +1119,11 @@ function addThreeTowers(){
           model.scale.set(sx, sy, sz);
           model.updateMatrix();
 
-          // Адресные GLB уже содержат полноценные окна, криволинейные
+          // GLB уже содержат полноценные окна, криволинейные
           // витражные секции, пилоны, балконы, стилобат и кровельную корону.
-          // Для первых четырёх зданий не добавляем поверх них общие окна,
+          // Не добавляем поверх них общие окна,
           // чтобы не получить двойные рамы и наложенные балконные плиты.
-          if (i < 4) {
+          if (i < MODEL_URLS.length) {
             model.traverse(o => {
               if (!o.isMesh) return;
               o.frustumCulled = false;
@@ -1553,9 +1147,9 @@ function addThreeTowers(){
                   const curtainWall = /curtainwall/.test(materialName);
                   const balconyGlass = /balcony safety|balustrade|railing/.test(materialName) || railLike;
                   const glassTint = source.color
-                    ? source.color.clone().lerp(new THREE.Color(0xb4c6ca), 0.48)
+                    ? source.color.clone().lerp(new THREE.Color(0x9ca9ad), 0.58)
                     : new THREE.Color(0x829eaa);
-                  const glassOpacity = balconyGlass ? 0.46 : curtainWall ? 0.76 : 0.84;
+                  const glassOpacity = balconyGlass ? 0.24 : curtainWall ? 0.46 : 0.60;
                   const glass = new THREE.MeshPhysicalMaterial({
                     name: source.name,
                     color: glassTint,
@@ -1563,11 +1157,11 @@ function addThreeTowers(){
                     normalMap: source.normalMap || null,
                     roughnessMap: source.roughnessMap || null,
                     metalnessMap: source.metalnessMap || null,
-                    metalness: 0.025,
-                    roughness: balconyGlass ? 0.105 : Math.max(0.065, Math.min(source.roughness ?? 0.13, 0.16)),
-                    clearcoat: 1.0,
-                    clearcoatRoughness: 0.035,
-                    reflectivity: 0.98,
+                    metalness: 0.015,
+                    roughness: balconyGlass ? 0.16 : Math.max(0.12, Math.min(source.roughness ?? 0.18, 0.22)),
+                    clearcoat: 0.78,
+                    clearcoatRoughness: 0.085,
+                    reflectivity: 0.68,
                     ior: 1.48,
                     transparent: true,
                     opacity: glassOpacity,
@@ -1575,7 +1169,7 @@ function addThreeTowers(){
                     depthTest: true,
                     side: THREE.DoubleSide
                   });
-                  glass.envMapIntensity = balconyGlass ? 1.65 : 2.75;
+                  glass.envMapIntensity = balconyGlass ? 0.48 : 0.82;
                   glass.alphaTest = 0;
                   glass.needsUpdate = true;
                   return glass;
@@ -1586,18 +1180,22 @@ function addThreeTowers(){
                   if(mat.emissive) mat.emissive.set(0x000000);
                 }
                 mat.side = THREE.DoubleSide;
+                if(mat.color && !metalLike){
+                  // The photographed limestone is warm ivory, not pure white.
+                  mat.color.multiplyScalar(0.80);
+                }
                 mat.depthTest = true;
                 mat.transparent = false;
                 mat.opacity = 1;
                 mat.depthWrite = true;
                 if ('roughness' in mat) {
-                  mat.roughness = metalLike ? 0.28 : Math.max(0.62, mat.roughness ?? 0.76);
+                  mat.roughness = metalLike ? 0.44 : Math.max(0.82, mat.roughness ?? 0.84);
                 }
                 if ('metalness' in mat) {
-                  mat.metalness = metalLike ? 0.70 : Math.min(mat.metalness ?? 0.02, 0.06);
+                  mat.metalness = metalLike ? 0.44 : Math.min(mat.metalness ?? 0.02, 0.025);
                 }
                 if ('envMapIntensity' in mat || mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
-                  mat.envMapIntensity = metalLike ? 1.18 : 0.62;
+                  mat.envMapIntensity = metalLike ? 0.72 : 0.34;
                 }
                 mat.needsUpdate = true;
                 return mat;
@@ -1636,172 +1234,7 @@ function addThreeTowers(){
             return;
           }
 
-          // Дополнительная настоящая геометрия фасада: отдельные стеклопакеты,
-          // рамы и балконы. Это не плоская картинка поверх модели.
-          const facade = new THREE.Group();
-          const glassMat = new THREE.MeshPhysicalMaterial({
-            color: 0x263f50, metalness: 0.42, roughness: 0.2,
-            clearcoat: 0.8, clearcoatRoughness: 0.16,
-            depthTest: true, depthWrite: true,
-            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
-          });
-          const frameMat = new THREE.MeshStandardMaterial({
-            color: i === 1 ? 0x526775 : 0xb9b6ad,
-            metalness: 0.58, roughness: 0.36,
-            depthTest: true, depthWrite: true,
-            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
-          });
-          const balconyMat = new THREE.MeshStandardMaterial({
-            color: 0xc7c5bd, metalness: 0.22, roughness: 0.72
-          });
-          const railMat = new THREE.MeshStandardMaterial({
-            color: 0x687983, metalness: 0.72, roughness: 0.28
-          });
-          const paneGeo = new THREE.BoxGeometry(1, 1, 0.11);
-          const frameGeo = new THREE.BoxGeometry(1, 1, 0.09);
-          const paneInstances = [];
-          const frameInstances = [];
-          const dummy = new THREE.Object3D();
-          const addInstance = (list, x, y, z, sx, sy, sz, ry=0) => {
-            dummy.position.set(x,y,z);
-            dummy.rotation.set(0,ry,0);
-            dummy.scale.set(sx,sy,sz);
-            dummy.updateMatrix();
-            list.push(dummy.matrix.clone());
-          };
-          const floors = t.fl;
-          const baseW = targetW, baseD = targetD;
-          for(let f=1; f<=floors; f++){
-            const fy=(f-0.5)*3.15;
-            const sc = f<=4 ? 1 : f<=Math.floor(floors*0.45) ? .94 :
-              f<=Math.floor(floors*.7) ? .82 : f<=Math.floor(floors*.88) ? .70 : .56;
-            const fw=baseW*sc, fd=baseD*sc;
-            const shiftX=(f>12 ? (f%3-1)*1.4 : 0)+(f>20?.8:0);
-            const shiftZ=f>16 ? ((f+1)%3-1)*1.1 : 0;
-            const addSide = (axis, sign, span, center, count) => {
-              const gap=0.42, ww=Math.max(0.9,(span-(count+1)*gap)/count);
-              for(let n=0;n<count;n++){
-                const along=-span/2+gap+ww/2+n*(ww+gap);
-                // Выносим окна и рамы немного наружу от GLB-фасада.
-                // Если геометрия лежит прямо на стене, depth buffer даёт z-fighting
-                // особенно заметный при сильном приближении камеры.
-                const faceOffset=sign*.22;
-                const x=axis==='z'?along+shiftX:sign*(span/2)+shiftX+faceOffset;
-                const z=axis==='z'?sign*(span/2)+shiftZ+faceOffset:along+shiftZ;
-                const rot=axis==='z'?0:Math.PI/2;
-                addInstance(paneInstances,x,fy,z,ww,1.42,.11,rot);
-                // Четыре отдельные металлические стороны оконной рамы
-                const bar=.075, depth=.14;
-                const dx=axis==='z'?ww/2:0, dz=axis==='x'?ww/2:0;
-                addInstance(frameInstances,x-dx,fy,z-dz,bar,1.56,depth,rot);
-                addInstance(frameInstances,x+dx,fy,z+dz,bar,1.56,depth,rot);
-                addInstance(frameInstances,x,fy-.75,z,ww+.08,bar,depth,rot);
-                addInstance(frameInstances,x,fy+.75,z,ww+.08,bar,depth,rot);
-              }
-            };
-            addSide('z',1,fw,shiftX,Math.max(3,Math.floor(fw/3.1)));
-            addSide('z',-1,fw,shiftX,Math.max(3,Math.floor(fw/3.1)));
-            addSide('x',1,fd,shiftZ,Math.max(3,Math.floor(fd/3.1)));
-            addSide('x',-1,fd,shiftZ,Math.max(3,Math.floor(fd/3.1)));
-
-            // У жилых корпусов — реальные выступающие балконные плиты и ограждения.
-            if(i===0 && f>2 && f<floors-1){
-              const count=Math.max(2,Math.floor(fw/7));
-              const bw=Math.min(3.4,fw/(count+1));
-              for(let n=0;n<count;n++){
-                const bx=-fw/2+(n+1)*fw/(count+1)+shiftX;
-                const bz=fd/2+0.72+shiftZ;
-                const slab=new THREE.Mesh(new THREE.BoxGeometry(bw,0.16,1.35),balconyMat);
-                slab.position.set(bx,fy-0.82,bz);
-                facade.add(slab);
-                const rail=new THREE.Mesh(new THREE.BoxGeometry(bw,0.82,0.07),railMat);
-                rail.position.set(bx,fy-0.34,bz+0.62);
-                facade.add(rail);
-                const sideRailGeo=new THREE.BoxGeometry(0.07,0.82,1.25);
-                for(const edge of [-1,1]){
-                  const sr=new THREE.Mesh(sideRailGeo,railMat);
-                  sr.position.set(bx+edge*bw/2,fy-0.34,bz);
-                  facade.add(sr);
-                }
-              }
-            }
-          }
-          if(paneInstances.length){
-            const panes=new THREE.InstancedMesh(paneGeo,glassMat,paneInstances.length);
-            paneInstances.forEach((m,n)=>panes.setMatrixAt(n,m));
-            panes.instanceMatrix.needsUpdate=true;
-            facade.add(panes);
-          }
-          if(frameInstances.length){
-            const frames=new THREE.InstancedMesh(frameGeo,frameMat,frameInstances.length);
-            frameInstances.forEach((m,n)=>frames.setMatrixAt(n,m));
-            frames.instanceMatrix.needsUpdate=true;
-            facade.add(frames);
-          }
-          facade.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
-          facade.renderOrder=1;
-
-          model.traverse(c => {
-            if(!c.isMesh) return;
-            c.castShadow = true;
-            c.receiveShadow = true;
-            c.frustumCulled = false;
-            const mats = Array.isArray(c.material) ? c.material : [c.material];
-            const polished = mats.map(source => {
-              if(!source) return source;
-              const mat = source.clone();
-              // У GLB встречаются поверхности с разным направлением нормалей.
-              // FrontSide скрывал часть фасадов; DoubleSide сохраняет геометрию
-              // видимой с обеих сторон. GLB-материалы здесь OPAQUE, поэтому
-              // принудительно убираем случайную полупрозрачность оболочек.
-              mat.side = THREE.DoubleSide;
-              mat.transparent = false;
-              mat.opacity = 1;
-              mat.depthWrite = true;
-              mat.depthTest = true;
-              mat.alphaTest = 0;
-              if('roughness' in mat) mat.roughness = Math.max(0.22, Math.min(mat.roughness ?? 0.65, 0.78));
-              if('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0.05, 0.32);
-              if(mat.map) {
-                mat.map.colorSpace = THREE.SRGBColorSpace;
-                mat.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-              }
-              if(mat.normalMap) mat.normalMap.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-              mat.needsUpdate = true;
-              return mat;
-            });
-            c.material = Array.isArray(c.material) ? polished : polished[0];
-          });
-
-          const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
-          const yaw = (t.rot || 0) * Math.PI / 180;
-
-          // Store each tower relative to a nearby shared origin in metres.
-          // The tiny Mercator scale is applied to the camera matrix on the CPU,
-          // before GPU float32 conversion, preserving close-up vertex precision.
-          const local = new THREE.Matrix4()
-            .makeTranslation(
-              (mc.x - this.anchor.x) / this.meterScale,
-              -(mc.y - this.anchor.y) / this.meterScale,
-              (mc.z - this.anchor.z) / this.meterScale
-            )
-            .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
-            .multiply(new THREE.Matrix4().makeRotationY(yaw));
-
-          const root = new THREE.Group();
-          root.matrixAutoUpdate = false;
-          root.matrix.copy(local);
-          root.add(model);
-          root.add(facade);
-          // Сохраняем процедурные декоративные детали отдельно:
-          // на очень близком зуме они могут конфликтовать с текстурами GLB.
-          root.userData.facadeDetails = facade;
-          root.updateMatrixWorld(true);
-          this.scene.add(root);
-          this.towers.push(root);
-          applyVisualMode(this);
-          map.triggerRepaint();
-        }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
+        }).catch(err => console.warn('Не удалось загрузить модель', url, err));
       });
     },
     render(gl, matrix){
