@@ -74,16 +74,16 @@ window.GLTFLoader = GLTFLoader;
 </script>
 <script>
 /* ===== НАСТРОЙКИ КОМПЛЕКСА (меняйте под клиента) ===== */
-const NAME='ЖК «Пример»';
-const TW=[
-  {id:'A',c:[71.4262,51.1318],w:36,d:27,rot:18,fl:24},
-  {id:'B',c:[71.4294,51.1298],w:29,d:25,rot:32,fl:20},
-  {id:'C',c:[71.4228,51.1296],w:32,d:32,rot:8,fl:34},
-  {id:'D',c:[71.4245,51.1328],w:27,d:25,rot:42,fl:24},
-  {id:'E',c:[71.4288,51.1320],w:34,d:26,rot:12,fl:30},
-  {id:'F',c:[71.4248,51.1285],w:25,d:25,rot:28,fl:19}
-];
-const VIEW={center:[71.4262,51.1308],zoom:16.2,pitch:62,bearing:-35};
+const NAME='ЖК «Лазурный квартал»';
+/*
+  Старые шесть условных башен удалены: их координаты и архитектура
+  не соответствовали реальному комплексу. Пока показываем реальные
+  контуры/высоты зданий из OpenFreeMap OSM, без подмены их выдуманными
+  процедурными моделями. После проверки контуров сюда добавим отдельные
+  детальные модели конкретных корпусов.
+*/
+const TW=[];
+const VIEW={center:[71.422691,51.135942],zoom:17.1,pitch:58,bearing:-35};
 /* ====================================================== */
 
 const M=111320;
@@ -202,9 +202,8 @@ function addAll(){
   // окружающие здания — более тёплый и современный вид
   if(!map.getLayer('b3d'))map.addLayer({
     id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:13,
-    // Не рисуем OSM-экструзии внутри пятен наших GLB-башен:
-    // совпадающие фасады/крыши создают z-fighting и визуально смешивают текстуры.
-    filter:['!', ['any', ...TW.map(t=>['within', poly(t,-t.w*.56,-t.d*.56,t.w*.56,t.d*.56).geometry])]],
+    // Показываем реальные картографические контуры зданий без выдуманных башен.
+    filter:['has','render_height'],
     paint:{
       'fill-extrusion-color':[
         'case',
@@ -251,7 +250,7 @@ function addAll(){
     });
   }
   light(+tm.value);
-  if(!map.getLayer('3d-towers')) addThreeTowers();
+  // Кастомные башни отключены: пока используем геометрию зданий из OSM.
 }
 
 map.on('style.load',addAll);
@@ -291,20 +290,17 @@ function home(){
   P.innerHTML=`
     <div style="margin-bottom:14px">
       <h1>${NAME}</h1>
-      <div class="mut" style="margin-top:4px">Нажмите на башню или на квартиру. Цвет показывает статус.</div>
+      <div class="mut" style="margin-top:4px">Реальные контуры зданий на карте. Старые условные башни удалены.</div>
     </div>
-    ${legend()}
-    <div style="margin-top:8px">`+
-    TW.map(t=>{
-      const s=stat(t);
-      return `<button class="row" data-t="${t.id}">
-        <span><b>Башня ${t.id}</b><br><span class="mut">${t.fl} этажей</span></span>
-        <b style="color:#0ea5e9">свободно ${s.free} из ${s.n}</b>
-      </button>`;
-    }).join('')+`</div><section class="stats"><h2>Наличие квартир по башням</h2>`+
-    TW.map(t=>{const a=U.filter(x=>x.properties.tw===t.id),f=a.filter(x=>x.properties.st==='free').length,r=a.filter(x=>x.properties.st==='res').length,sold=a.length-f-r;return `<div class="barrow"><span>Башня ${t.id}</span><div class="bar"><span style="width:${f/a.length*100}%;background:#38bdf8"></span><span style="width:${r/a.length*100}%;background:#facc15"></span><span style="width:${sold/a.length*100}%;background:#f43f5e"></span></div><b>${f}</b></div>`}).join('')+`<div class="mut">Свободно · забронировано · продано</div></section>`;
-  wireLegend();
-  P.querySelectorAll('.row').forEach(b=>b.onclick=()=>tower(TW.find(t=>t.id==b.dataset.t)));
+    <section class="stats">
+      <h2>Этап 1 · привязка к реальному комплексу</h2>
+      <div class="mut">Центр карты установлен по координатам проекта: 51.135942, 71.422691.</div>
+      <div class="mut" style="margin-top:8px">Объёмы зданий берутся из картографических данных OpenStreetMap через OpenFreeMap. Это реальные картографические контуры там, где они нанесены, а не вручную придуманные башни.</div>
+      <div class="mut" style="margin-top:8px">Следующий этап — сверить отдельные корпуса, их контуры и этажность по спутниковому виду и фотографиям, затем строить точные 3D-модели.</div>
+    </section>
+    <button class="btn m" id="focusComplex">Показать комплекс</button>
+    <div class="mut" style="margin-top:12px">Адреса комплекса: ул. Сарайшык, 5 и 7.</div>`;
+  $('focusComplex').onclick=()=>map.flyTo({...VIEW,duration:1600});
 }
 
 function tower(t){
