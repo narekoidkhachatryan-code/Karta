@@ -601,69 +601,75 @@ function addThreeTowers(){
           }
           box('Podium entrance canopy',t.w*.42,.22,1.7,0,5.1,t.d/2+2.2,dark);
 
-          // Основной округлый корпус с голубым витражным остеклением.
-          const shell=new THREE.Mesh(
-            new THREE.CylinderGeometry(1,1,bodyH,8,1,false),glass
-          );
-          shell.name='Continuous curved blue glass facade';
-          shell.scale.set(rx,1,rz);
-          shell.position.y=base+bodyH/2;
+          // Более прямоугольный корпус со скруглёнными углами.
+          // Стекло расположено плоскими секциями, а углы заняты широкими бетонными пилонами.
+          const cut=4.0;
+          const outline=new THREE.Shape();
+          outline.moveTo(-rx+cut,-rz);outline.lineTo(rx-cut,-rz);
+          outline.quadraticCurveTo(rx,-rz,rx,-rz+cut);
+          outline.lineTo(rx,rz-cut);outline.quadraticCurveTo(rx,rz,rx-cut,rz);
+          outline.lineTo(-rx+cut,rz);outline.quadraticCurveTo(-rx,rz,-rx,rz-cut);
+          outline.lineTo(-rx,-rz+cut);outline.quadraticCurveTo(-rx,-rz,-rx+cut,-rz);
+          const shellGeo=new THREE.ExtrudeGeometry(outline,{depth:bodyH,bevelEnabled:false,curveSegments:5});
+          shellGeo.rotateX(Math.PI/2);shellGeo.translate(0,bodyH,0);
+          const shell=new THREE.Mesh(shellGeo,glass);
+          shell.name='Soft rectangular blue-glass tower core';
           model.add(shell);
 
-          // Стеклопакеты и вертикальные алюминиевые профили:
-          // instancing снижает число draw calls и не создаёт z-fighting.
-          const paneGeo=new THREE.BoxGeometry(1,1,.095);
-          const mullionGeo=new THREE.BoxGeometry(1,1,.13);
-          const panes=[];
-          const mullions=[];
-          const dummy=new THREE.Object3D();
-          const perimeter=2*Math.PI*Math.sqrt((rx*rx+rz*rz)/2);
-          const bays=32;
-          const bayW=perimeter/bays;
+          // Витражные панели и оконные рамы на четырёх плоских сторонах.
+          const paneGeo=new THREE.BoxGeometry(1,1,.11);
+          const frameGeo=new THREE.BoxGeometry(1,1,.14);
+          const paneMatrices=[],frameMatrices=[],dummy=new THREE.Object3D();
+          const addInst=(arr,x,y,z,sx,sy,sz,rot=0)=>{
+            dummy.position.set(x,y,z);dummy.rotation.set(0,rot,0);
+            dummy.scale.set(sx,sy,sz);dummy.updateMatrix();arr.push(dummy.matrix.clone());
+          };
+          const frontCount=7,sideCount=6;
           for(let f=0;f<floors;f++){
             const y=base+(f+.5)*floorH;
-            for(let b=0;b<bays;b++){
-              const a=(b/bays)*Math.PI*2;
-              const x=(rx+.055)*Math.sin(a);
-              const z=(rz+.055)*Math.cos(a);
-              const rot=a;
-              dummy.position.set(x,y,z);
-              dummy.rotation.set(0,rot,0);
-              dummy.scale.set(bayW*.78,floorH*.67,1);
-              dummy.updateMatrix();panes.push(dummy.matrix.clone());
-
-              dummy.position.set((rx+.11)*Math.sin(a),y,(rz+.11)*Math.cos(a));
-              dummy.scale.set(.075,floorH*.82,.16);
-              dummy.updateMatrix();mullions.push(dummy.matrix.clone());
+            for(let n=0;n<frontCount;n++){
+              const x=-rx+cut+.9+(n+.5)*(2*(rx-cut-.9)/frontCount);
+              const w=(2*(rx-cut-.9)/frontCount)*.72;
+              for(const sign of [-1,1]){
+                const z=sign*(rz+.07);
+                addInst(paneMatrices,x,y,z,w,floorH*.66,.11);
+                addInst(frameMatrices,x-w*.53,y,z+sign*.07,.055,floorH*.78,.14);
+                addInst(frameMatrices,x+w*.53,y,z+sign*.07,.055,floorH*.78,.14);
+              }
+            }
+            for(let n=0;n<sideCount;n++){
+              const z=-rz+cut+.8+(n+.5)*(2*(rz-cut-.8)/sideCount);
+              const w=(2*(rz-cut-.8)/sideCount)*.7;
+              for(const sign of [-1,1]){
+                const x=sign*(rx+.07);
+                addInst(paneMatrices,x,y,z,w,floorH*.66,.11,Math.PI/2);
+                addInst(frameMatrices,x+sign*.07,y,z-w*.53,.14,floorH*.78,.055,Math.PI/2);
+                addInst(frameMatrices,x+sign*.07,y,z+w*.53,.14,floorH*.78,.055,Math.PI/2);
+              }
             }
           }
-          const paneMesh=new THREE.InstancedMesh(paneGeo,glassAlt,panes.length);
-          panes.forEach((m,n)=>paneMesh.setMatrixAt(n,m));
-          paneMesh.instanceMatrix.needsUpdate=true;
-          paneMesh.name='Individual blue glazing panels';
+          const paneMesh=new THREE.InstancedMesh(paneGeo,glassAlt,paneMatrices.length);
+          paneMatrices.forEach((m,n)=>paneMesh.setMatrixAt(n,m));
+          paneMesh.instanceMatrix.needsUpdate=true;paneMesh.name='Flat blue curtain-wall glazing';
           model.add(paneMesh);
-          const mullionMesh=new THREE.InstancedMesh(mullionGeo,dark,mullions.length);
-          mullions.forEach((m,n)=>mullionMesh.setMatrixAt(n,m));
-          mullionMesh.instanceMatrix.needsUpdate=true;
-          mullionMesh.name='Vertical aluminium mullions';
-          model.add(mullionMesh);
+          const frameMesh=new THREE.InstancedMesh(frameGeo,dark,frameMatrices.length);
+          frameMatrices.forEach((m,n)=>frameMesh.setMatrixAt(n,m));
+          frameMesh.instanceMatrix.needsUpdate=true;frameMesh.name='Window vertical aluminium frames';
+          model.add(frameMesh);
 
-          // Чёткие межэтажные пояса по окружности.
+          // Светлые межэтажные плиты и угловые бетонные простенки.
           for(let f=0;f<=floors;f++){
-            const band=new THREE.Mesh(
-              new THREE.CylinderGeometry(1,1,.105,48,1,false),white
-            );
-            band.name='White horizontal floor band';
-            band.scale.set(rx+.1,1,rz+.1);
-            band.position.y=base+f*floorH;
-            model.add(band);
+            const y=base+f*floorH;
+            box('Front white slab band',t.w*.82,.14,.24,0,y,rz-.1,white);
+            box('Rear white slab band',t.w*.82,.14,.24,0,y,-rz+.1,white);
+            box('Left white slab band',.24,.14,t.d*.82,-rx+.1,y,0,white);
+            box('Right white slab band',.24,.14,t.d*.82,rx-.1,y,0,white);
           }
-
-          // Четыре светлых вертикальных пилона формируют характерный силуэт.
-          for(const a of [Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4]){
-            const x=(rx*.86)*Math.sin(a),z=(rz*.86)*Math.cos(a);
-            box('Full-height light concrete corner pier',1.05,bodyH+.3,1.05,
-              x,base+bodyH/2,z,a);
+          for(const sx of [-1,1])for(const sz of [-1,1]){
+            box('Broad pale concrete corner pier',1.35,bodyH+.35,1.35,
+              sx*(rx-cut*.45),base+bodyH/2,sz*(rz-cut*.45),concrete);
+            box('Corner pier top cap',1.55,.32,1.55,
+              sx*(rx-cut*.45),base+bodyH+.12,sz*(rz-cut*.45),white);
           }
 
           // Небольшие лоджии на передней дуге фасада, с прозрачными ограждениями.
@@ -724,67 +730,135 @@ function addThreeTowers(){
           return;
         }
 
-        // Четыре дополнительных корпуса с разными силуэтами и материалами.
+        // Дополнительная группа: фасады собраны из полноценных оконных модулей,
+        // межэтажных плит, вертикальных пилонов, балконов и законченных кровель.
         if(i>=4 && i<=7){
-          const model=new THREE.Group(),style=i-4,W=t.w*.9,D=t.d*.9,H=t.fl*2.95,base=4.5;
-          const mat=(c,m=.12,r=.62)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r});
-          const stone=[mat(0xd6d1c7),mat(0xbab3a8),mat(0xd8dbda),mat(0xc9bba9)][style];
-          const trim=[mat(0xf0eee8),mat(0xe4d9c9),mat(0xe9eeee),mat(0xe6d9c9)][style];
-          const glass=[new THREE.MeshPhysicalMaterial({color:0x397f98,metalness:.25,roughness:.2,clearcoat:.8}),new THREE.MeshPhysicalMaterial({color:0x536f79,metalness:.25,roughness:.22}),new THREE.MeshPhysicalMaterial({color:0x183d55,metalness:.42,roughness:.19}),new THREE.MeshPhysicalMaterial({color:0x70a0a6,metalness:.18,roughness:.23})][style];
-          const warm=mat(0x9a7955,.58,.35),dark=mat(0x34434a,.5,.32);
-          const box=(name,x,y,z,sx,sy,sz,m,ry=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.name=name;o.position.set(x,y,z);o.rotation.y=ry;model.add(o);return o;};
-          box('Commercial podium',0,base/2,0,W+2,base,D+2,style===2?dark:stone);
-          if(style===1){
-            box('Offset north wing',-W*.12,base+H*.41,-D*.22,W*.72,H*.82,D*.42,stone);
-            box('Offset south wing',W*.16,base+H*.34,D*.22,W*.62,H*.68,D*.42,trim);
-          }else if(style===2){
-            box('Central dark glass tower',0,base+H/2,0,W*.68,H,D*.72,glass);
-            box('Solid concrete side spine',-W*.4,base+H/2,0,W*.19,H,D*.84,stone);
-            box('Light side spine',W*.4,base+H*.41,0,W*.19,H*.82,D*.84,trim);
-          }else{
-            const core=box('Main chamfered residential volume',0,base+H/2,0,W,H,D,stone);
-            if(style===0)core.scale.set(1,.98,.92);
-            if(style===3)core.scale.set(.88,1,.94);
-          }
-          const fh=(H-2)/t.fl,ww=(W-2)/6;
-          for(let f=1;f<=t.fl;f++){
-            const y=base+(f-.5)*fh,upper=(style===1&&f>t.fl*.72)?1.8:0;
-            for(let n=0;n<6;n++){
-              const x=-W/2+1+(n+.5)*ww,z=D/2+upper+.12;
-              box('Front blue window',x,y,z,ww*.72,fh*.58,.14,glass);
-              box('Rear blue window',x,y,-z,ww*.72,fh*.58,.14,glass);
-              if(style!==2){
-                box('Vertical stone window pier',x-ww*.43,y,z+.04,.09,fh*.72,.18,trim);
-                box('Vertical stone window pier',x+ww*.43,y,z+.04,.09,fh*.72,.18,trim);
-              }
-            }
-            for(let n=0;n<5;n++){
-              const z=-D/2+1+(n+.5)*(D-2)/5;
-              box('Side window',W/2+.12,y,z,.14,fh*.58,(D-2)/5*.68,glass);
-              box('Side window',-W/2-.12,y,z,.14,fh*.58,(D-2)/5*.68,glass);
-            }
-            if((style===1||style===3)&&f>2&&f<t.fl-1&&f%2===0){
-              const x=-W/2+1+3.5*ww;
-              for(const side of [-1,1]){
-                box('Balcony slab',x,y-fh*.38,side*(D/2+upper+.55),ww*.9,.16,1.05,trim);
-                box('Balcony glass',x,y-fh*.06,side*(D/2+upper+1.08),ww*.86,.72,.06,glass);
-              }
-            }
-            if(f%3===0){
-              box('Horizontal facade belt',0,base+f*fh,D/2+.1,W+.2,.12,.18,trim);
-              box('Rear facade belt',0,base+f*fh,-D/2-.1,W+.2,.12,.18,trim);
-            }
-          }
+          const model=new THREE.Group(),style=i-4;
+          const W=t.w*.9,D=t.d*.9,H=t.fl*2.95,base=5.0,fh=(H-2.6)/t.fl;
+          const mat=(c,m=.12,r=.58)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r});
+          const stone=[mat(0xd6d2c9),mat(0xbdb6aa),mat(0xd7dcdd),mat(0xc9bcae)][style];
+          const trim=[mat(0xf0eee8),mat(0xe4d9ca),mat(0xe8ecec),mat(0xe8ded1)][style];
+          const dark=mat(0x263b46,.42,.34);
+          const glass=[new THREE.MeshPhysicalMaterial({color:0x397f98,metalness:.2,roughness:.19,clearcoat:.9}),
+            new THREE.MeshPhysicalMaterial({color:0x526f7b,metalness:.22,roughness:.2,clearcoat:.85}),
+            new THREE.MeshPhysicalMaterial({color:0x1b455e,metalness:.35,roughness:.18,clearcoat:.95}),
+            new THREE.MeshPhysicalMaterial({color:0x6c9da7,metalness:.16,roughness:.22,clearcoat:.85})][style];
+          const metal=mat(0x9c805d,.62,.34);
+          const box=(name,x,y,z,sx,sy,sz,m,ry=0)=>{
+            const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);
+            o.name=name;o.position.set(x,y,z);o.rotation.y=ry;model.add(o);return o;
+          };
+          const mass=(x,z,w,d,h,y=base+h/2,m=stone)=>{
+            box('Solid insulated facade volume',x,y,z,w,h,d,m);
+          };
+          // Архитектурная композиция: четыре различающихся силуэта.
           if(style===0){
-            box('Roof crown',0,base+H+1,0,W*.58,.3,.3,warm);
+            mass(0,0,W,H*0.98,D);
+            mass(-W*.12,0,W*.72,H*.14,D*.94,base+H*.98+H*.07,trim);
           }else if(style===1){
-            box('Stepped rooftop penthouse',-W*.1,base+H+1.1,0,W*.46,2.2,D*.5,trim);
-            box('Roof terrace canopy',0,base+H+.18,0,W*.72,.22,D*.65,warm);
+            mass(-W*.16,-D*.12,W*.68,H,D*.72);
+            mass(W*.18,D*.16,W*.58,H*.78,D*.68,base+H*.39,trim);
           }else if(style===2){
-            box('Sculpted roof fin',W*.24,base+H+1.5,0,.38,3,D*.78,trim);
+            mass(0,0,W*.74,H,D*.78,base+H/2,dark);
+            mass(-W*.39,0,W*.2,H,D*.92,base+H/2,stone);
+            mass(W*.39,0,W*.2,H*.86,D*.92,base+H*.43,trim);
           }else{
-            box('Terrace crown',0,base+H+.35,0,W*.68,.55,D*.7,trim);
-            box('Roof pavilion',0,base+H+1.25,0,W*.34,1.8,D*.38,stone);
+            mass(0,0,W,H*.72,D);
+            mass(-W*.08,0,W*.84,H*.28,D*.84,base+H*.86,stone);
+            mass(W*.08,0,W*.68,H*.14,D*.68,base+H*1.07,trim);
+          }
+
+          // Полноценная сетка окон на всех четырёх фасадах с рамами и подоконниками.
+          const winMat=glass;
+          const frontX=style===1?W*.68:W*.88, frontD=style===1?D*.72:D;
+          const nFront=style===2?5:7,nSide=5;
+          const drawFacade=(cx,cz,w,d,floors,topY=base+H)=>{
+            const fw=w/nFront,sd=d/nSide;
+            for(let f=0;f<floors;f++){
+              const y=base+(f+.5)*fh;
+              for(let n=0;n<nFront;n++){
+                const x=cx-w/2+(n+.5)*fw;
+                const z=cz+d/2+.085;
+                const ww=fw*.64,hh=fh*.56;
+                box('Blue insulated window',x,y,z,ww,hh,.12,winMat);
+                box('Window jamb',x-ww/2-.035,y,z,.07,hh+.12,.18,trim);
+                box('Window jamb',x+ww/2+.035,y,z,.07,hh+.12,.18,trim);
+                box('Window head',x,y+hh/2+.035,z,ww+.12,.07,.18,trim);
+                box('Window sill',x,y-hh/2-.035,z,ww+.16,.09,.2,metal);
+                box('Window centre mullion',x,y,z+.065,.045,hh,.04,dark);
+                const zr=cz-d/2-.085;
+                box('Rear blue window',x,y,zr,ww,hh,.12,winMat);
+                box('Rear window head',x,y+hh/2+.035,zr,ww+.12,.07,.18,trim);
+                box('Rear window sill',x,y-hh/2-.035,zr,ww+.16,.09,.2,metal);
+              }
+              for(let n=0;n<nSide;n++){
+                const z=cz-d/2+(n+.5)*sd;
+                for(const sign of [-1,1]){
+                  const x=cx+sign*(w/2+.085),ww=sd*.64,hh=fh*.56;
+                  box('Side blue window',x,y,z,.12,hh,ww,winMat);
+                  box('Side window jamb',x,y,z-ww/2-.035,.18,hh+.12,.07,trim);
+                  box('Side window jamb',x,y,z+ww/2+.035,.18,hh+.12,.07,trim);
+                  box('Side window head',x,y+hh/2+.035,z,.18,.07,ww+.12,trim);
+                  box('Side window sill',x,y-hh/2-.035,z,.2,.09,ww+.16,metal);
+                }
+              }
+              if(f%1===0){
+                box('Front floor slab',cx,base+(f+1)*fh,cz+d/2,w+.2,.13,.25,trim);
+                box('Rear floor slab',cx,base+(f+1)*fh,cz-d/2,w+.2,.13,.25,trim);
+                box('Left floor slab',cx-w/2,base+(f+1)*fh,cz,.25,.13,d+.2,trim);
+                box('Right floor slab',cx+w/2,base+(f+1)*fh,cz,.25,.13,d+.2,trim);
+              }
+            }
+          };
+          drawFacade(0,0,frontX,frontD,t.fl);
+          // Вертикальные пилоны и выраженные углы, не плоские наклейки.
+          for(const sx of [-1,1])for(const sz of [-1,1]){
+            box('Full height concrete corner column',sx*(W/2-.65),base+H/2,sz*(D/2-.65),1.25,H+.3,1.25,trim);
+          }
+          // Коммерческий стилобат с витражами, колоннами и козырьком.
+          box('Podium base',0,base/2,0,W+3,base,D+3,stone);
+          for(let n=-4;n<=4;n++){
+            const x=n*(W+2)/9;
+            box('Podium shopfront glass',x,2.45,D/2+1.53,(W+2)/10,2.25,.12,glass);
+            box('Podium shopfront mullion',x-(W+2)/20,2.45,D/2+1.62,.07,2.35,.14,dark);
+          }
+          box('Podium entrance canopy',0,4.35,D/2+2.0,W*.48,.24,1.4,metal);
+          // Различные балконы и лоджии.
+          if(style===1||style===3){
+            for(let f=2;f<t.fl-1;f+=2){
+              const y=base+(f+.5)*fh;
+              for(let n=1;n<6;n+=2){
+                const x=-W*.38+n*W*.15;
+                box('Projecting balcony slab',x,y-.48,D/2+.62,W*.13,.16,1.25,trim);
+                box('Balcony glazing',x,y-.08,D/2+1.24,W*.13,.72,.06,glass);
+                box('Balcony handrail',x,y+.29,D/2+1.25,W*.13,.045,.08,metal);
+              }
+            }
+          }else{
+            for(let f=3;f<t.fl-1;f+=3){
+              const y=base+(f+.5)*fh;
+              box('Continuous recessed loggia',0,y,D/2+.22,W*.72,fh*.76,.22,glass);
+              box('Loggia slab',0,y-fh*.42,D/2+.55,W*.76,.13,.8,trim);
+            }
+          }
+          // Завершённая кровля: парапет по периметру, плита и технический объём.
+          const roofY=base+H;
+          box('Flat roof slab',0,roofY+.16,0,W*.94,.32,D*.94,trim);
+          box('Roof front parapet',0,roofY+.68,D*.44,W*.94,.72,.28,trim);
+          box('Roof rear parapet',0,roofY+.68,-D*.44,W*.94,.72,.28,trim);
+          box('Roof left parapet',-W*.44,roofY+.68,0,.28,.72,D*.94,trim);
+          box('Roof right parapet',W*.44,roofY+.68,0,.28,.72,D*.94,trim);
+          if(style===0){
+            box('Roof pavilion',0,roofY+1.2,0,W*.34,1.7,D*.36,stone);
+            box('Roof crown accent',0,roofY+2.12,0,W*.42,.18,D*.42,metal);
+          }else if(style===1){
+            box('Stepped penthouse',-W*.12,roofY+1.15,0,W*.48,1.65,D*.55,stone);
+            box('Terrace canopy',W*.18,roofY+.95,0,W*.38,.16,D*.5,metal);
+          }else if(style===2){
+            box('Roof architectural frame',W*.2,roofY+1.4,0,.35,2.2,D*.68,trim);
+          }else{
+            box('Roof garden pavilion',0,roofY+1.1,0,W*.3,1.5,D*.32,stone);
+            box('Roof pergola beam',0,roofY+1.95,0,W*.52,.18,.22,metal);
           }
           model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
           const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0),yaw=(t.rot||0)*Math.PI/180;
