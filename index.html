@@ -76,7 +76,7 @@ window.GLTFLoader = GLTFLoader;
 /* ===== НАСТРОЙКИ КОМПЛЕКСА (меняйте под клиента) ===== */
 const NAME='ЖК «Лазурный квартал»';
 /*
-  Первая тройка корпусов. Координаты привязаны к адресным точкам Яндекс Карт:
+  Первые четыре корпуса. Координаты привязаны к адресным точкам Яндекс Карт:
   5А — 71.424276, 51.135787; 5Д — 71.421159, 51.136657;
   5Е — 71.422192, 51.136839.
   Размеры и этажность — рабочие параметры 3D-модели; контуры уточняются
@@ -85,7 +85,9 @@ const NAME='ЖК «Лазурный квартал»';
 const TW=[
   {id:'1',address:'ул. Сарайшык, 5А',c:[71.424276,51.135787],w:28,d:25,rot:0,fl:22},
   {id:'2',address:'ул. Сарайшык, 5Д',c:[71.421159,51.136657],w:28,d:25,rot:0,fl:23},
-  {id:'3',address:'ул. Сарайшык, 5Е',c:[71.422192,51.136839],w:28,d:25,rot:0,fl:24}
+  {id:'3',address:'ул. Сарайшык, 5Е',c:[71.422192,51.136839],w:28,d:25,rot:0,fl:24},
+  // 5Г — адресная точка Яндекс Карт; этажность и габариты пока рабочие.
+  {id:'4',address:'ул. Сарайшык, 5Г',c:[71.421320,51.136347],w:26,d:24,rot:0,fl:21}
 ];
 const VIEW={center:[71.422542,51.136428],zoom:17.1,pitch:58,bearing:-35};
 /* ====================================================== */
@@ -295,7 +297,7 @@ function home(){
   P.innerHTML=`
     <div style="margin-bottom:14px">
       <h1>${NAME}</h1>
-      <div class="mut" style="margin-top:4px">Первый этап: три детализированных корпуса. Выберите башню, чтобы приблизить её.</div>
+      <div class="mut" style="margin-top:4px">Первый этап: четыре детализированных корпуса. Выберите башню, чтобы приблизить её.</div>
     </div>
     ${legend()}
     <div style="margin-top:8px">`+
@@ -552,7 +554,7 @@ function addThreeTowers(){
         // Лазурный квартал: округлый голубой витражный фасад,
         // светлые вертикальные пилоны и декоративная бело-золотая корона.
         // Все элементы — непрозрачная геометрия с корректной глубиной.
-        if (i <= 2) {
+        if (i <= 3) {
           const model = new THREE.Group();
           const floors = t.fl;
           const base = 5.8;
@@ -611,7 +613,7 @@ function addThreeTowers(){
           const mullions=[];
           const dummy=new THREE.Object3D();
           const perimeter=2*Math.PI*Math.sqrt((rx*rx+rz*rz)/2);
-          const bays=24;
+          const bays=32;
           const bayW=perimeter/bays;
           for(let f=0;f<floors;f++){
             const y=base+(f+.5)*floorH;
@@ -674,22 +676,24 @@ function addThreeTowers(){
             }
           }
 
-          // Верхняя белая архитектурная корона с золотыми вставками.
+          // Компактная кровельная корона: все элементы находятся ВНУТРИ
+          // проекции крыши, а не выступают за её внешний контур.
           const roofY=base+bodyH;
-          box('Crown front beam',t.w*.94,.48,.55,0,roofY+2.55,rz-.12,white);
-          box('Crown rear beam',t.w*.94,.48,.55,0,roofY+2.55,-rz+.12,white);
-          box('Crown left beam',.55,.48,t.d*.88,-rx+.12,roofY+2.55,0,white);
-          box('Crown right beam',.55,.48,t.d*.88,rx-.12,roofY+2.55,0,white);
+          const crownX=rx*.55,crownZ=rz*.55;
+          box('Crown front beam',t.w*.62,.36,.34,0,roofY+1.55,crownZ,white);
+          box('Crown rear beam',t.w*.62,.36,.34,0,roofY+1.55,-crownZ,white);
+          box('Crown left beam',.34,.36,t.d*.62,-crownX,roofY+1.55,0,white);
+          box('Crown right beam',.34,.36,t.d*.62,crownX,roofY+1.55,0,white);
           for(const sx of [-1,1]){
             for(const sz of [-1,1]){
-              box('Crown corner upright',.52,3.0,.52,
-                sx*(rx-.25),roofY+1.35,sz*(rz-.25),white);
+              box('Crown corner upright',.32,1.6,.32,
+                sx*crownX,roofY+.85,sz*crownZ,white);
             }
           }
           for(let n=-2;n<=2;n++){
-            box('Gold crown inset',2.05,.72,.11,n*2.45,roofY+1.65,rz+.06,gold);
+            box('Gold crown inset',1.45,.48,.07,n*1.7,roofY+1.05,crownZ+.18,gold);
           }
-          box('Roof service core',t.w*.36,1.65,t.d*.34,0,roofY+.82,0,ivory);
+          box('Roof service core',t.w*.32,1.25,t.d*.30,0,roofY+.62,0,ivory);
           box('Roof parapet front',t.w*.82,.38,.22,0,roofY+.25,rz*.55,white);
           box('Roof parapet rear',t.w*.82,.38,.22,0,roofY+.25,-rz*.55,white);
 
