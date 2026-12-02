@@ -770,7 +770,9 @@ function addThreeTowers(){
 
           // Полноценная сетка окон на всех четырёх фасадах с рамами и подоконниками.
           const winMat=glass;
-          const frontX=style===1?W*.68:W*.88, frontD=style===1?D*.72:D;
+          const frontX=style===2?W*.74:(style===1?W*.68:W*.88);
+          const frontD=style===2?D*.78:(style===1?D*.72:D);
+          const facadeCX=style===1?-W*.16:0,facadeCZ=style===1?-D*.12:0;
           const nFront=style===2?5:7,nSide=5;
           const drawFacade=(cx,cz,w,d,floors,topY=base+H)=>{
             const fw=w/nFront,sd=d/nSide;
@@ -810,7 +812,7 @@ function addThreeTowers(){
               }
             }
           };
-          drawFacade(0,0,frontX,frontD,t.fl);
+          drawFacade(facadeCX,facadeCZ,frontX,frontD,t.fl);
           // Вертикальные пилоны и выраженные углы, не плоские наклейки.
           for(const sx of [-1,1])for(const sz of [-1,1]){
             box('Full height concrete corner column',sx*(W/2-.65),base+H/2,sz*(D/2-.65),1.25,H+.3,1.25,trim);
@@ -842,7 +844,7 @@ function addThreeTowers(){
             }
           }
           // Завершённая кровля: парапет по периметру, плита и технический объём.
-          const roofY=base+H;
+          const roofY=base+H*((style===0||style===3)?1.14:1);
           box('Flat roof slab',0,roofY+.16,0,W*.94,.32,D*.94,trim);
           box('Roof front parapet',0,roofY+.68,D*.44,W*.94,.72,.28,trim);
           box('Roof rear parapet',0,roofY+.68,-D*.44,W*.94,.72,.28,trim);
