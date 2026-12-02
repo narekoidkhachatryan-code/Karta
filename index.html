@@ -39,6 +39,11 @@ h1,h2{margin:0;font-size:20px;font-weight:650;letter-spacing:-.02em}
   box-shadow:0 4px 16px rgba(0,0,0,.18);padding:8px 12px;border:1px solid rgba(255,255,255,.7)}
 #top button{border:0;background:none;font:550 13px system-ui,sans-serif;padding:4px 10px;cursor:pointer;border-radius:7px;transition:all .15s}
 #top button.on{background:#111827;color:#fff}
+#top .quality-bx{min-width:174px}
+#visualModeToggle{display:block;width:100%;margin-top:5px;padding:8px 11px;border:1px solid #d6dde3;border-radius:9px;background:#f7f9fa;color:#23313b;font:650 12px system-ui,sans-serif;letter-spacing:.01em}
+#visualModeToggle.ultra{background:linear-gradient(135deg,#102b3d,#24536c);border-color:#173d53;color:#fff;box-shadow:0 3px 12px rgba(13,54,75,.25)}
+#visualModeHint{margin:4px 2px 0;font-size:10px;line-height:1.3;color:#76838c;max-width:150px}
+#visualModeToggle:focus-visible{outline:2px solid #3b82f6;outline-offset:3px}
 #tm{width:210px;display:block;accent-color:#3b82f6}
 button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 .price{font-size:24px;font-weight:700;letter-spacing:-.03em;margin:6px 0 2px}
@@ -46,7 +51,10 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 .stats{margin:16px 0 4px;padding:13px;border:1px solid #e8ebed;border-radius:12px;background:#f8fafb}.stats h2{font-size:14px;margin-bottom:10px}.barrow{display:grid;grid-template-columns:52px 1fr 34px;gap:8px;align-items:center;margin:8px 0;font-size:12px}.bar{height:9px;border-radius:8px;background:#e9edf0;overflow:hidden;display:flex}.bar span{height:100%}
 @media(max-width:600px){
   #panel{top:auto;height:46%;left:8px;right:8px;width:auto;max-width:none;border-radius:16px 16px 0 0}
-  #top{bottom:calc(46% + 12px);top:auto;flex-direction:row;align-items:flex-end;right:8px}
+  #top{bottom:calc(46% + 12px);top:auto;flex-direction:row;flex-wrap:wrap;align-items:flex-end;justify-content:flex-end;right:8px;max-width:calc(100% - 16px)}
+  #top .bx{padding:7px 9px}
+  #top .quality-bx{min-width:132px}
+  #visualModeHint{display:none}
   #tm{width:130px}
 }
 </style></head><body>
@@ -54,6 +62,7 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 <div id="top">
   <div class="bx"><button id="m1">Схема</button><button id="m2" class="on">Спутник</button></div>
   <div class="bx"><button id="statusToggle" aria-pressed="false">Статусы: выкл</button></div>
+  <div class="bx quality-bx"><div class="mut">Качество 3D</div><button id="visualModeToggle" aria-pressed="false" title="Переключить обычный и отдельный Ultra 3D-рендер">Обычная графика</button><div id="visualModeHint">Базовый режим визуализации</div></div>
   <div class="bx"><div class="mut" id="tl">День</div><input id="tm" type="range" min="0" max="100" value="50" aria-label="Время суток"></div>
 </div>
 <aside id="panel"></aside>
@@ -192,6 +201,9 @@ const map=new maplibregl.Map({
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 
 let selId='',show={free:1,res:1,sold:1},statusVisible=false,WIN={on:false},isNight=false;
+let visualLayer = null;
+let visualMode = 'normal';
+try { visualMode = localStorage.getItem('karta-visual-mode') === 'ultra' ? 'ultra' : 'normal'; } catch (_) {}
 
 function getColorExpr(){
   // ночью свободные квартиры светятся ярче
@@ -275,6 +287,17 @@ const mln=n=>(n/1e6).toFixed(1).replace('.',',')+' млн ₸';
 const $=id=>document.getElementById(id);
 const statusToggle=$('statusToggle');
 statusToggle.onclick=()=>{statusVisible=!statusVisible;statusToggle.textContent=`Статусы: ${statusVisible?'вкл':'выкл'}`;statusToggle.classList.toggle('on',statusVisible);statusToggle.setAttribute('aria-pressed',String(statusVisible));if(map.getLayer('cx-unit'))map.setFilter('cx-unit',flt());};
+const visualModeToggle=$('visualModeToggle');
+const visualModeHint=$('visualModeHint');
+function refreshVisualModeUI(){
+  const ultra=visualMode==='ultra';
+  visualModeToggle.textContent=ultra?'ULTRA REALISM: ВКЛ':'Обычная графика';
+  visualModeToggle.classList.toggle('ultra',ultra);
+  visualModeToggle.setAttribute('aria-pressed',String(ultra));
+  visualModeHint.textContent=ultra?'Отдельный PBR-рендер · AO · Bloom · тени':'Базовый рендер карты';
+}
+visualModeToggle.onclick=()=>setVisualMode(visualMode==='ultra'?'normal':'ultra');
+refreshVisualModeUI();
 
 function sel(id){
   selId=id;
@@ -476,6 +499,7 @@ function light(v){
   
   isNight=v<22||v>82;
   
+  if(visualLayer) updateThreeLighting(v);
   if(map.isStyleLoaded()){
     // более выразительный свет
     const intensity=isNight?0.55:0.38;
@@ -496,13 +520,383 @@ function light(v){
 }
 tm.oninput=()=>light(+tm.value);
 
+/* ===== Два независимых режима 3D-рендера ===== */
+function tuneMaterialForQuality(material, ultra){
+  if(!material || !material.isMaterial) return;
+  if(!material.userData.kartaQualityBase){
+    material.userData.kartaQualityBase={
+      roughness: material.roughness,
+      metalness: material.metalness,
+      envMapIntensity: material.envMapIntensity,
+      clearcoat: material.clearcoat,
+      clearcoatRoughness: material.clearcoatRoughness,
+      opacity: material.opacity,
+      transparent: material.transparent,
+      depthWrite: material.depthWrite,
+      emissive: material.emissive ? material.emissive.clone() : null,
+      emissiveIntensity: material.emissiveIntensity
+    };
+  }
+  const base=material.userData.kartaQualityBase;
+  const n=String(material.name||'').toLowerCase();
+  const glass=/glass|glaz|curtainwall|window|витраж|остекл|balcony safety/.test(n);
+  const metal=/alumin|anodis|metal|champagne|satin|steel|frame|railing|balustrade/.test(n);
+  const warmInterior=/warm interior wall finish|shadowed interior partition/.test(n) || material.userData.kartaWarmInterior;
+  if(typeof material.roughness==='number'){
+    if(glass) material.roughness=ultra?Math.max(.055,Math.min(base.roughness??.14,.095)):(base.roughness??.14);
+    else if(metal) material.roughness=ultra?Math.max(.12,Math.min(base.roughness??.3,.19)):(base.roughness??.3);
+    else material.roughness=base.roughness??material.roughness;
+  }
+  if(typeof material.metalness==='number') material.metalness=base.metalness??material.metalness;
+  if('envMapIntensity' in material){
+    const baseEnv=Number.isFinite(base.envMapIntensity)?base.envMapIntensity:1;
+    material.envMapIntensity=ultra?(glass?Math.max(baseEnv,3.15):metal?Math.max(baseEnv,2.1):Math.max(baseEnv,.95)):baseEnv;
+  }
+  if('clearcoat' in material && glass){
+    material.clearcoat=ultra?1:(base.clearcoat??material.clearcoat);
+    material.clearcoatRoughness=ultra?.025:(base.clearcoatRoughness??material.clearcoatRoughness);
+  }
+  if(glass){
+    const baseOpacity=Number.isFinite(base.opacity)?base.opacity:1;
+    material.transparent=true;
+    material.opacity=ultra?Math.max(.42,Math.min(baseOpacity*.88,.82)):baseOpacity;
+    material.depthWrite=false;
+    material.depthTest=true;
+  }
+  if(warmInterior && material.emissive){
+    material.emissive.set(ultra?(isNight?0xffa866:0x68472c):0x000000);
+    material.emissiveIntensity=ultra?(isNight?.75:.10):(base.emissiveIntensity??0);
+  }
+  material.needsUpdate=true;
+}
+
+function createUltraPipeline(layer){
+  if(!layer || layer.ultraRenderer) return true;
+  let canvas=null, renderer=null, target=null;
+  try{
+    canvas=document.createElement('canvas');
+    canvas.className='karta-ultra-canvas';
+    canvas.setAttribute('aria-hidden','true');
+    canvas.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;display:none;pointer-events:none;z-index:2;';
+    const anchor=document.getElementById('wi');
+    if(anchor) document.body.insertBefore(canvas,anchor); else document.body.appendChild(canvas);
+
+    renderer=new THREE.WebGLRenderer({
+      canvas, alpha:true, antialias:true, premultipliedAlpha:true,
+      preserveDrawingBuffer:false, powerPreference:'high-performance'
+    });
+    renderer.setPixelRatio(1);
+    renderer.outputColorSpace=THREE.SRGBColorSpace;
+    renderer.toneMapping=THREE.NoToneMapping;
+    renderer.toneMappingExposure=1;
+    renderer.setClearColor(0x000000,0);
+    renderer.autoClear=true;
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate=false;
+    renderer.localClippingEnabled=true;
+
+    const useHalfFloat=renderer.extensions.has('EXT_color_buffer_float');
+    target=new THREE.WebGLRenderTarget(2,2,{
+      format:THREE.RGBAFormat,
+      type:useHalfFloat?THREE.HalfFloatType:THREE.UnsignedByteType,
+      minFilter:THREE.LinearFilter,
+      magFilter:THREE.LinearFilter,
+      depthBuffer:true,
+      stencilBuffer:false
+    });
+    target.texture.colorSpace=THREE.NoColorSpace;
+    target.texture.generateMipmaps=false;
+    target.depthTexture=new THREE.DepthTexture(2,2,THREE.UnsignedIntType);
+    target.depthTexture.format=THREE.DepthFormat;
+    target.depthTexture.minFilter=THREE.NearestFilter;
+    target.depthTexture.magFilter=THREE.NearestFilter;
+
+    const postMaterial=new THREE.ShaderMaterial({
+      uniforms:{
+        uColor:{value:target.texture},
+        uDepth:{value:target.depthTexture},
+        uResolution:{value:new THREE.Vector2(2,2)},
+        uAO:{value:1.0},
+        uBloom:{value:0.8},
+        uExposure:{value:1.12},
+        uContrast:{value:1.055},
+        uSaturation:{value:1.08},
+        uSharpen:{value:0.12}
+      },
+      vertexShader:`
+        varying vec2 vUv;
+        void main(){
+          vUv=uv;
+          gl_Position=vec4(position.xy,0.0,1.0);
+        }
+      `,
+      fragmentShader:`
+        precision highp float;
+        varying vec2 vUv;
+        uniform sampler2D uColor;
+        uniform sampler2D uDepth;
+        uniform vec2 uResolution;
+        uniform float uAO;
+        uniform float uBloom;
+        uniform float uExposure;
+        uniform float uContrast;
+        uniform float uSaturation;
+        uniform float uSharpen;
+
+        vec3 acesFit(vec3 x){
+          return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);
+        }
+        vec3 linearToSRGB(vec3 c){
+          c=max(c,vec3(0.0));
+          vec3 lo=c*12.92;
+          vec3 hi=1.055*pow(c,vec3(1.0/2.4))-0.055;
+          return mix(lo,hi,step(vec3(0.0031308),c));
+        }
+        vec3 straightColor(vec4 s){return s.rgb/max(s.a,0.0001);}
+        void main(){
+          vec4 src=texture2D(uColor,vUv);
+          float alpha=src.a;
+          if(alpha<0.003) discard;
+          vec2 px=1.0/uResolution;
+          vec3 base=straightColor(src);
+
+          // Screen-space contact occlusion: depth discontinuities at window reveals,
+          // balcony slabs and facade joints receive a restrained natural darkening.
+          float centerDepth=texture2D(uDepth,vUv).r;
+          float ao=0.0;
+          if(centerDepth<0.99999){
+            vec2 dirs[8];
+            dirs[0]=vec2(1.0,0.0); dirs[1]=vec2(-1.0,0.0);
+            dirs[2]=vec2(0.0,1.0); dirs[3]=vec2(0.0,-1.0);
+            dirs[4]=vec2(0.707,0.707); dirs[5]=vec2(-0.707,0.707);
+            dirs[6]=vec2(0.707,-0.707); dirs[7]=vec2(-0.707,-0.707);
+            for(int i=0;i<8;i++){
+              vec2 suv=clamp(vUv+dirs[i]*px*3.2,vec2(0.001),vec2(0.999));
+              float nd=texture2D(uDepth,suv).r;
+              float delta=centerDepth-nd;
+              ao+=smoothstep(0.000015,0.00125,delta);
+            }
+            ao=clamp(ao/8.0,0.0,1.0);
+          }
+          base*=1.0-ao*uAO*0.22;
+
+          // A restrained bright-pass glow, mostly visible on sunlit metal and
+          // warm interior lights. Alpha is preserved so the satellite map remains.
+          vec3 bloom=vec3(0.0);
+          vec2 b1=px*2.0;
+          vec2 taps[8];
+          taps[0]=vec2(1.0,0.0); taps[1]=vec2(-1.0,0.0);
+          taps[2]=vec2(0.0,1.0); taps[3]=vec2(0.0,-1.0);
+          taps[4]=vec2(0.707,0.707); taps[5]=vec2(-0.707,0.707);
+          taps[6]=vec2(0.707,-0.707); taps[7]=vec2(-0.707,-0.707);
+          for(int i=0;i<8;i++){
+            vec4 s=texture2D(uColor,clamp(vUv+taps[i]*b1,vec2(0.001),vec2(0.999)));
+            vec3 c=straightColor(s);
+            bloom+=max(c-vec3(1.0),vec3(0.0))*s.a;
+          }
+          bloom*=0.125;
+          base+=bloom*uBloom*0.24;
+
+          // Subtle local edge crispness, not a cartoon outline filter.
+          vec3 north=straightColor(texture2D(uColor,clamp(vUv+vec2(0.0,px.y*1.35),vec2(0.001),vec2(0.999))));
+          vec3 south=straightColor(texture2D(uColor,clamp(vUv-vec2(0.0,px.y*1.35),vec2(0.001),vec2(0.999))));
+          vec3 east =straightColor(texture2D(uColor,clamp(vUv+vec2(px.x*1.35,0.0),vec2(0.001),vec2(0.999))));
+          vec3 west =straightColor(texture2D(uColor,clamp(vUv-vec2(px.x*1.35,0.0),vec2(0.001),vec2(0.999))));
+          vec3 soft=(north+south+east+west)*0.25;
+          base+=clamp(base-soft,vec3(-0.12),vec3(0.12))*uSharpen;
+
+          float luma=dot(base,vec3(0.2126,0.7152,0.0722));
+          base=mix(vec3(luma),base,uSaturation);
+          base=(base-0.18)*uContrast+0.18;
+          base=acesFit(base*uExposure);
+          base=linearToSRGB(base);
+          gl_FragColor=vec4(base,alpha);
+        }
+      `,
+      transparent:true,
+      depthTest:false,
+      depthWrite:false,
+      blending:THREE.NormalBlending,
+      toneMapped:false
+    });
+    const postScene=new THREE.Scene();
+    const postCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,2);
+    postCamera.position.z=1;
+    const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMaterial);
+    postQuad.frustumCulled=false;
+    postScene.add(postQuad);
+
+    layer.ultraCanvas=canvas;
+    layer.ultraRenderer=renderer;
+    layer.ultraTarget=target;
+    layer.ultraPostMaterial=postMaterial;
+    layer.ultraPostScene=postScene;
+    layer.ultraPostCamera=postCamera;
+    layer.ultraSize={width:0,height:0,ratio:0};
+    layer.renderUltraFrame=function(){
+      if(!this.ultraRenderer || !this.ultraTarget) return;
+      const rect=this.map.getContainer().getBoundingClientRect();
+      const ratio=Math.min(Math.max(window.devicePixelRatio||1,1),2.0);
+      const width=Math.max(2,Math.round(rect.width*ratio));
+      const height=Math.max(2,Math.round(rect.height*ratio));
+      if(width!==this.ultraSize.width || height!==this.ultraSize.height || ratio!==this.ultraSize.ratio){
+        this.ultraSize={width,height,ratio};
+        this.ultraCanvas.style.left=rect.left+'px';
+        this.ultraCanvas.style.top=rect.top+'px';
+        this.ultraCanvas.style.width=rect.width+'px';
+        this.ultraCanvas.style.height=rect.height+'px';
+        this.ultraRenderer.setSize(width,height,false);
+        this.ultraTarget.setSize(width,height);
+        this.ultraPostMaterial.uniforms.uResolution.value.set(width,height);
+        this.ultraPostMaterial.uniforms.uColor.value=this.ultraTarget.texture;
+        this.ultraPostMaterial.uniforms.uDepth.value=this.ultraTarget.depthTexture;
+      }
+      this.ultraRenderer.setRenderTarget(this.ultraTarget);
+      this.ultraRenderer.setClearColor(0x000000,0);
+      this.ultraRenderer.clear(true,true,true);
+      this.ultraRenderer.render(this.scene,this.camera);
+      this.ultraRenderer.setRenderTarget(null);
+      this.ultraRenderer.setClearColor(0x000000,0);
+      this.ultraRenderer.clear(true,true,true);
+      this.ultraRenderer.render(this.ultraPostScene,this.ultraPostCamera);
+      this.ultraRenderer.resetState();
+    };
+    canvas.style.display='none';
+    return true;
+  }catch(err){
+    console.warn('Ultra-рендер недоступен, будет использован базовый рендер',err);
+    if(renderer) renderer.dispose();
+    if(target) target.dispose();
+    if(canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+    layer.ultraRenderer=null;
+    layer.ultraCanvas=null;
+    return false;
+  }
+}
+
+function updateThreeLighting(v){
+  if(!visualLayer) return;
+  const layer=visualLayer;
+  const phase=(v/100)*Math.PI*2;
+  const az=-Math.PI*.35+phase;
+  const day=Math.max(0,Math.sin(Math.PI*Math.min(1,Math.max(0,(v-12)/76))));
+  const altitude=isNight?38:Math.max(72,day*330);
+  if(layer.sunLight){
+    layer.sunLight.position.set(Math.cos(az)*300,Math.sin(az)*300,altitude);
+    layer.sunLight.target.position.set(0,0,18);
+    layer.sunLight.color.set(isNight?0x9ab8e8:(v<30||v>62?0xffc28e:0xfff2de));
+    layer.sunLight.intensity=isNight?.38:(1.9+day*1.35);
+    layer.sunLight.target.updateMatrixWorld(true);
+    layer.sunLight.shadow.needsUpdate=true;
+  }
+  if(layer.hemiLight) layer.hemiLight.intensity=isNight?.48:(.92+day*.32);
+  if(layer.fillLight){
+    layer.fillLight.color.set(isNight?0x769bd8:0xa9d5ef);
+    layer.fillLight.intensity=isNight?.34:.62;
+  }
+  if(layer.towers){
+    layer.towers.forEach(root=>root.traverse(o=>{
+      if(!o.isMesh || !o.material) return;
+      const mats=Array.isArray(o.material)?o.material:[o.material];
+      mats.forEach(m=>{
+        if(m && m.userData && m.userData.kartaWarmInterior){
+          m.emissiveIntensity=visualMode==='ultra'?(isNight?.75:.10):0;
+        }
+      });
+    }));
+  }
+  if(layer.ultraRenderer) layer.ultraRenderer.shadowMap.needsUpdate=true;
+  if(layer.map && layer.map.triggerRepaint) layer.map.triggerRepaint();
+}
+
+function applyVisualMode(layer){
+  if(!layer) return;
+  if(visualMode==='ultra' && !layer.ultraRenderer){
+    // Fail safely to normal rendering if a second WebGL context cannot be created.
+    visualMode='normal';
+    try{localStorage.setItem('karta-visual-mode','normal');}catch(_){}
+    refreshVisualModeUI();
+  }
+  const ultra=visualMode==='ultra';
+  if(layer.scene){
+    layer.scene.environmentIntensity=ultra?2.45:1.28;
+    layer.scene.background=null;
+  }
+  if(layer.hemiLight) layer.hemiLight.intensity=ultra?(isNight?.48:1.20):(isNight?.35:1.08);
+  if(layer.sunLight){
+    layer.sunLight.intensity=ultra?(isNight?.38:3.1):(isNight?.25:2.55);
+    layer.sunLight.shadow.mapSize.set(ultra?4096:1024,ultra?4096:1024);
+    layer.sunLight.shadow.camera.left=ultra?-210:-330;
+    layer.sunLight.shadow.camera.right=ultra?210:330;
+    layer.sunLight.shadow.camera.top=ultra?210:330;
+    layer.sunLight.shadow.camera.bottom=ultra?-210:-330;
+    layer.sunLight.shadow.camera.near=1;
+    layer.sunLight.shadow.camera.far=850;
+    layer.sunLight.shadow.camera.updateProjectionMatrix();
+    layer.sunLight.shadow.radius=ultra?6:3;
+    layer.sunLight.shadow.bias=ultra?-.00010:-.00018;
+    layer.sunLight.shadow.normalBias=ultra?.014:.025;
+    layer.sunLight.shadow.needsUpdate=true;
+    if(layer.sunLight.shadow.map){layer.sunLight.shadow.map.dispose();layer.sunLight.shadow.map=null;}
+  }
+  if(layer.fillLight) layer.fillLight.intensity=ultra?(isNight?.34:.72):(isNight?.2:.55);
+  if(layer.renderer){
+    layer.renderer.outputColorSpace=THREE.SRGBColorSpace;
+    layer.renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    layer.renderer.toneMappingExposure=1.02;
+    // Normal mode remains in MapLibre's shared framebuffer; Ultra is composited
+    // by the independent transparent renderer above the satellite map.
+    layer.renderer.shadowMap.enabled=false;
+    layer.renderer.shadowMap.autoUpdate=false;
+  }
+  if(layer.ultraCanvas) layer.ultraCanvas.style.display=ultra?'block':'none';
+  if(layer.ultraRenderer){
+    layer.ultraRenderer.shadowMap.enabled=ultra;
+    layer.ultraRenderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    layer.ultraRenderer.shadowMap.autoUpdate=false;
+    layer.ultraRenderer.shadowMap.needsUpdate=true;
+    if(layer.ultraPostMaterial){
+      const u=layer.ultraPostMaterial.uniforms;
+      u.uAO.value=ultra?1.0:0.0;
+      u.uBloom.value=ultra?1.0:0.0;
+      u.uExposure.value=ultra?1.18:1.0;
+      u.uContrast.value=ultra?1.065:1.0;
+      u.uSaturation.value=ultra?1.09:1.0;
+      u.uSharpen.value=ultra?.14:0.0;
+    }
+  }
+  if(layer.groundShadow) layer.groundShadow.visible=ultra;
+  if(layer.towers){
+    layer.towers.forEach(root=>root.traverse(o=>{
+      if(!o.isMesh) return;
+      if(o.name==='Soft satellite contact shadow'){o.visible=ultra;return;}
+      if(o.material){
+        const mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(m=>tuneMaterialForQuality(m,ultra));
+      }
+      o.receiveShadow=true;
+    }));
+  }
+  if(layer.renderer) layer.renderer.shadowMap.needsUpdate=true;
+  if(layer.ultraRenderer) layer.ultraRenderer.shadowMap.needsUpdate=true;
+  if(layer.map && layer.map.triggerRepaint) layer.map.triggerRepaint();
+}
+
+function setVisualMode(mode){
+  visualMode=mode==='ultra'?'ultra':'normal';
+  try{localStorage.setItem('karta-visual-mode',visualMode);}catch(_){}
+  refreshVisualModeUI();
+  applyVisualMode(visualLayer);
+}
+
 /* ===== 3D-модели башен (Three.js) ===== */
 // Отдельные фасадные модели для четырёх адресных корпусов комплекса.
 const MODEL_URLS = [
-  '/models/lazurny-5a.glb?v=7',
-  '/models/lazurny-5d.glb?v=7',
-  '/models/lazurny-5e.glb?v=7',
-  '/models/lazurny-5g.glb?v=7',
+  '/models/lazurny-5a.glb?v=8',
+  '/models/lazurny-5d.glb?v=8',
+  '/models/lazurny-5e.glb?v=8',
+  '/models/lazurny-5g.glb?v=8',
   '/models/residential-tower.glb',
   '/models/glass-office-tower.glb',
   '/models/concrete-tower.glb',
@@ -525,65 +919,42 @@ function addThreeTowers(){
       this.camera = new THREE.Camera();
       this.scene = new THREE.Scene();
 
-      // A restrained sky + distant city environment gives glass and anodized
-      // metal real reflection cues without downloading large HDR assets.
-      const envCanvas = document.createElement('canvas');
-      envCanvas.width = 1024;
-      envCanvas.height = 512;
-      const envCtx = envCanvas.getContext('2d');
-      const skyGradient = envCtx.createLinearGradient(0, 0, 0, envCanvas.height);
-      skyGradient.addColorStop(0, '#426f98');
-      skyGradient.addColorStop(0.28, '#83adca');
-      skyGradient.addColorStop(0.48, '#d7e1e5');
-      skyGradient.addColorStop(0.56, '#aebfc2');
-      skyGradient.addColorStop(1, '#34464b');
-      envCtx.fillStyle = skyGradient;
-      envCtx.fillRect(0, 0, envCanvas.width, envCanvas.height);
+      // PBR environment: use a soft photographic sky panorama for long, natural
+      // reflections across the curved curtain-wall glass. The local image is small
+      // and cached by the browser; a simple gradient remains as a fallback.
+      const fallbackCanvas = document.createElement('canvas');
+      fallbackCanvas.width = 512;
+      fallbackCanvas.height = 256;
+      const fallbackCtx = fallbackCanvas.getContext('2d');
+      const fallbackGradient = fallbackCtx.createLinearGradient(0, 0, 0, 256);
+      fallbackGradient.addColorStop(0, '#355d82');
+      fallbackGradient.addColorStop(0.42, '#9db9ca');
+      fallbackGradient.addColorStop(0.58, '#d1dadd');
+      fallbackGradient.addColorStop(0.61, '#75888b');
+      fallbackGradient.addColorStop(1, '#28363b');
+      fallbackCtx.fillStyle = fallbackGradient;
+      fallbackCtx.fillRect(0, 0, 512, 256);
+      const fallbackEnv = new THREE.CanvasTexture(fallbackCanvas);
+      fallbackEnv.mapping = THREE.EquirectangularReflectionMapping;
+      fallbackEnv.colorSpace = THREE.SRGBColorSpace;
+      this.scene.environment = fallbackEnv;
+      this.scene.environmentIntensity = 1.28;
 
-      // Soft, broad cloud layers. They create long highlights on the curved glazing
-      // instead of the repeated painted bands that make glass look like a flat texture.
-      envCtx.save();
-      envCtx.filter = 'blur(15px)';
-      for (let k = 0; k < 26; k++) {
-        const x = (k * 97 + 31) % 1060 - 20;
-        const y = 58 + (k * 37) % 175;
-        const w = 55 + (k % 5) * 22;
-        const h = 6 + (k % 4) * 3;
-        envCtx.fillStyle = k % 3 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(228,239,244,0.13)';
-        envCtx.beginPath();
-        envCtx.ellipse(x, y, w, h, -0.035, 0, Math.PI * 2);
-        envCtx.fill();
-      }
-      envCtx.restore();
-      const sunGlow = envCtx.createRadialGradient(760, 150, 8, 760, 150, 185);
-      sunGlow.addColorStop(0, 'rgba(255,250,238,0.52)');
-      sunGlow.addColorStop(0.52, 'rgba(255,250,238,0.12)');
-      sunGlow.addColorStop(1, 'rgba(255,250,238,0)');
-      envCtx.fillStyle = sunGlow;
-      envCtx.fillRect(560, 0, 400, 330);
-
-      // A low-rise city horizon with varied silhouettes and a few bright window bands.
-      envCtx.fillStyle = 'rgba(41,58,66,0.56)';
-      let skylineX = -8;
-      const skyline = [35,52,29,76,43,61,32,93,48,38,70,44,105,56,31,82,49,66,37,96,46,58,34,75,42,88,39,62];
-      skyline.forEach((height, k) => {
-        const width = 18 + (k % 4) * 13;
-        envCtx.fillRect(skylineX, 314 - height, width, height + 68);
-        if (k % 3 === 1) {
-          envCtx.fillStyle = 'rgba(205,218,219,0.17)';
-          for (let row = 0; row < 5; row++) envCtx.fillRect(skylineX + 5, 314 - height + 9 + row * 11, Math.max(4, width - 10), 2);
-          envCtx.fillStyle = 'rgba(41,58,66,0.56)';
-        }
-        skylineX += width + 5;
+      const envLoader = new THREE.TextureLoader();
+      envLoader.load('/assets/karta-urban-env.jpg', texture => {
+        texture.mapping = THREE.EquirectangularReflectionMapping;
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        this.scene.environment = texture;
+        this.scene.environmentIntensity = 1.48;
+        applyVisualMode(this);
+        this.map.triggerRepaint();
+      }, undefined, err => {
+        console.warn('Не удалось загрузить локальную карту отражений, используется резервное небо', err);
       });
-      envCtx.fillStyle = 'rgba(30,46,51,0.55)';
-      envCtx.fillRect(0, 314, envCanvas.width, 198);
-      const envTexture = new THREE.CanvasTexture(envCanvas);
-      envTexture.mapping = THREE.EquirectangularReflectionMapping;
-      envTexture.colorSpace = THREE.SRGBColorSpace;
-      envTexture.needsUpdate = true;
-      this.scene.environment = envTexture;
-      this.scene.environmentIntensity = 1.18;
 
       // Local-origin rendering: keep building vertices in metres near (0,0,0).
       // Sending absolute Mercator coordinates (~0.7) and tiny metre scales
@@ -595,13 +966,34 @@ function addThreeTowers(){
         .makeTranslation(this.anchor.x, this.anchor.y, this.anchor.z)
         .scale(new THREE.Vector3(this.meterScale, -this.meterScale, this.meterScale));
 
-      // Освещение PBR: мягкий небесный свет и два крупных источника.
-      this.scene.add(new THREE.HemisphereLight(0xe6f1ff, 0x62584f, 0.88));
-      const sun = new THREE.DirectionalLight(0xfff3df, 2.35);
-      sun.position.set(-120, -90, 180);
-      this.scene.add(sun);
-      const fill = new THREE.DirectionalLight(0xa9d5ef, 0.48);
-      fill.position.set(110, 80, 95);
+      // Освещение для Z-up сцены: после поворота GLB вертикаль зданий идёт по Z,
+      // поэтому и полусферический источник должен смотреть вдоль +Z.
+      const hemi = new THREE.HemisphereLight(0xe6f1ff, 0x62584f, 1.08);
+      hemi.position.set(0, 0, 1);
+      this.hemiLight=hemi;
+      this.scene.add(hemi);
+      const sun = new THREE.DirectionalLight(0xfff3df, 2.65);
+      sun.position.set(-185, -215, 285);
+      sun.target.position.set(0, 0, 18);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.camera.left = -330;
+      sun.shadow.camera.right = 330;
+      sun.shadow.camera.top = 330;
+      sun.shadow.camera.bottom = -330;
+      sun.shadow.camera.near = 1;
+      sun.shadow.camera.far = 850;
+      sun.shadow.camera.up.set(0, 0, 1);
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.bias = -0.00018;
+      sun.shadow.normalBias = 0.025;
+      sun.shadow.radius = 3;
+      sun.shadow.autoUpdate = false;
+      this.sunLight=sun;
+      this.scene.add(sun, sun.target);
+      const fill = new THREE.DirectionalLight(0xa9d5ef, 0.55);
+      fill.position.set(110, 80, 130);
+      this.fillLight=fill;
       this.scene.add(fill);
 
       this.renderer = new THREE.WebGLRenderer({
@@ -613,11 +1005,38 @@ function addThreeTowers(){
       this.renderer.autoClear = false;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 0.98;
+      this.renderer.toneMappingExposure = 1.02;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      // Buildings and lights are static: calculate the shadow map only when a
+      // model is added, rather than every frame on the integrated Intel GPU.
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
       this.towers = [];
+      visualLayer=this;
+      createUltraPipeline(this);
+      applyVisualMode(this);
+      updateThreeLighting(Number(tm.value));
 
-      // A soft contact shadow grounds each tower on the satellite surface.
-      // This avoids expensive real-time shadow maps on low-power integrated GPUs.
+      // MapLibre's satellite raster is not a Three.js mesh, so it cannot receive
+      // shadows by itself. This transparent plane adds only soft cast shadows.
+      const groundShadowMaterial = new THREE.ShadowMaterial({
+        color: 0x17212a, opacity: 0.22, depthWrite: false
+      });
+      const groundShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(900, 900), groundShadowMaterial
+      );
+      groundShadow.name = 'Soft shadow receiver over satellite imagery';
+      groundShadow.position.z = 0.012;
+      groundShadow.receiveShadow = true;
+      groundShadow.castShadow = false;
+      groundShadow.frustumCulled = false;
+      groundShadow.renderOrder = 0;
+      this.groundShadow=groundShadow;
+      this.scene.add(groundShadow);
+      applyVisualMode(this);
+
+      // A subtle contact shadow remains underneath each tower to avoid floating.
       const shadowCanvas = document.createElement('canvas');
       shadowCanvas.width = shadowCanvas.height = 256;
       const shadowCtx = shadowCanvas.getContext('2d');
@@ -631,7 +1050,7 @@ function addThreeTowers(){
       const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
       shadowTexture.colorSpace = THREE.SRGBColorSpace;
       const shadowMaterial = new THREE.MeshBasicMaterial({
-        map: shadowTexture, color: 0x30363a, transparent: true, opacity: 0.38,
+        map: shadowTexture, color: 0x30363a, transparent: true, opacity: 0.19,
         depthWrite: false, side: THREE.DoubleSide
       });
 
@@ -806,12 +1225,12 @@ function addThreeTowers(){
             box('Roof pergola beam',0,roofY+1.95,0,W*.52,.18,.22,metal);
           }
           batchBoxMeshes(model);
-          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
+          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
           const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0),yaw=(t.rot||0)*Math.PI/180;
           const local=new THREE.Matrix4().makeTranslation((mc.x-this.anchor.x)/this.meterScale,-(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
             .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2)).multiply(new THREE.Matrix4().makeRotationY(yaw));
           const root=new THREE.Group();root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
-          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);map.triggerRepaint();return;
+          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);applyVisualMode(this);this.renderer.shadowMap.needsUpdate=true;map.triggerRepaint();return;
         }
 
         // Детализированный жилой корпус: окна, простенки, балконы и кровля
@@ -1061,7 +1480,7 @@ function addThreeTowers(){
           box('Second tower roof rear parapet',W*.8,.72,.18,0,H+.38,-D*.36,ivory);
           for(let n=0;n<4;n++)box('Second tower roof screen',.12,2.1,.14,-W*.18+n*W*.12,H+1.65,D*.2,bronze);
           for(const sx of [-1,1])for(const sz of [-1,1])box('Second tower corner glazing',.16,H-base-roof,.16,sx*(W/2+.17),base+(H-base-roof)/2,sz*(D/2+.17),glassLight);
-          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
+          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
           const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0),yaw=(t.rot||0)*Math.PI/180;
           const local=new THREE.Matrix4().makeTranslation((mc.x-this.anchor.x)/this.meterScale,-(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
             .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2)).multiply(new THREE.Matrix4().makeRotationY(yaw));
@@ -1114,9 +1533,10 @@ function addThreeTowers(){
             model.traverse(o => {
               if (!o.isMesh) return;
               o.frustumCulled = false;
-              o.castShadow = false;
-              o.receiveShadow = false;
               const mats = Array.isArray(o.material) ? o.material : [o.material];
+              const meshIsGlass = mats.some(m => /glass|glazing|curtainwall|window/i.test(String(m?.name || o.name || '')));
+              o.castShadow = !meshIsGlass;
+              o.receiveShadow = true;
               const polished = mats.map(source => {
                 if (!source) return source;
                 const materialName = String(source.name || o.name || '').toLowerCase();
@@ -1130,31 +1550,41 @@ function addThreeTowers(){
                   // Main front/rear curtain walls and balcony rails use BLEND;
                   // side windows remain opaque reflective glazing for stable
                   // depth sorting on the shared MapLibre WebGL context.
-                  const blendedGlass = source.transparent === true || (source.opacity ?? 1) < 0.999;
+                  const curtainWall = /curtainwall/.test(materialName);
+                  const balconyGlass = /balcony safety|balustrade|railing/.test(materialName) || railLike;
+                  const glassTint = source.color
+                    ? source.color.clone().lerp(new THREE.Color(0xb4c6ca), 0.48)
+                    : new THREE.Color(0x829eaa);
+                  const glassOpacity = balconyGlass ? 0.46 : curtainWall ? 0.76 : 0.84;
                   const glass = new THREE.MeshPhysicalMaterial({
                     name: source.name,
-                    color: source.color ? source.color.clone() : new THREE.Color(0x315e76),
+                    color: glassTint,
                     map: source.map || null,
                     normalMap: source.normalMap || null,
                     roughnessMap: source.roughnessMap || null,
                     metalnessMap: source.metalnessMap || null,
-                    metalness: railLike ? 0.10 : 0.22,
-                    roughness: railLike ? 0.20 : Math.max(0.12, Math.min(source.roughness ?? 0.16, 0.24)),
-                    clearcoat: 0.82,
-                    clearcoatRoughness: 0.12,
-                    reflectivity: 0.92,
-                    transparent: blendedGlass,
-                    opacity: blendedGlass ? Math.min(source.opacity ?? 1, railLike ? 0.56 : 0.965) : 1,
-                    depthWrite: !blendedGlass,
+                    metalness: 0.025,
+                    roughness: balconyGlass ? 0.105 : Math.max(0.065, Math.min(source.roughness ?? 0.13, 0.16)),
+                    clearcoat: 1.0,
+                    clearcoatRoughness: 0.035,
+                    reflectivity: 0.98,
+                    ior: 1.48,
+                    transparent: true,
+                    opacity: glassOpacity,
+                    depthWrite: false,
                     depthTest: true,
                     side: THREE.DoubleSide
                   });
-                  glass.envMapIntensity = railLike ? 1.05 : 1.82;
+                  glass.envMapIntensity = balconyGlass ? 1.65 : 2.75;
                   glass.alphaTest = 0;
                   glass.needsUpdate = true;
                   return glass;
                 }
                 const mat = source.clone();
+                if(/warm interior wall finish|shadowed interior partition/i.test(materialName)){
+                  mat.userData.kartaWarmInterior=true;
+                  if(mat.emissive) mat.emissive.set(0x000000);
+                }
                 mat.side = THREE.DoubleSide;
                 mat.depthTest = true;
                 mat.transparent = false;
@@ -1200,6 +1630,8 @@ function addThreeTowers(){
             root.updateMatrixWorld(true);
             this.scene.add(root);
             this.towers.push(root);
+            applyVisualMode(this);
+            this.renderer.shadowMap.needsUpdate = true;
             map.triggerRepaint();
             return;
           }
@@ -1306,13 +1738,13 @@ function addThreeTowers(){
             frames.instanceMatrix.needsUpdate=true;
             facade.add(frames);
           }
-          facade.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
+          facade.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;}});
           facade.renderOrder=1;
 
           model.traverse(c => {
             if(!c.isMesh) return;
-            c.castShadow = false;
-            c.receiveShadow = false;
+            c.castShadow = true;
+            c.receiveShadow = true;
             c.frustumCulled = false;
             const mats = Array.isArray(c.material) ? c.material : [c.material];
             const polished = mats.map(source => {
@@ -1367,6 +1799,7 @@ function addThreeTowers(){
           root.updateMatrixWorld(true);
           this.scene.add(root);
           this.towers.push(root);
+          applyVisualMode(this);
           map.triggerRepaint();
         }, undefined, err => console.warn('Не удалось загрузить модель', url, err));
       });
@@ -1386,11 +1819,39 @@ function addThreeTowers(){
       this.camera.matrixWorld.identity();
       this.camera.matrixWorldInverse.identity();
 
-      // Общий depth buffer MapLibre сохраняется. Состояние WebGL
-      // возвращается до и после Three.js, чтобы слои карты не мерцали.
-      this.renderer.resetState();
-      this.renderer.render(this.scene, this.camera);
-      this.renderer.resetState();
+      // Normal mode draws directly into MapLibre's shared framebuffer.
+      // Ultra mode renders the same local-origin scene into an independent
+      // transparent high-resolution target, then composites AO/Bloom over the map.
+      if(visualMode==='ultra' && this.ultraRenderer && this.ultraCanvas){
+        this.renderer.resetState();
+        this.ultraCanvas.style.display='block';
+        this.renderUltraFrame();
+        this.renderer.resetState();
+      }else{
+        if(this.ultraCanvas) this.ultraCanvas.style.display='none';
+        this.renderer.resetState();
+        this.renderer.render(this.scene, this.camera);
+        this.renderer.resetState();
+      }
+    },
+    onRemove(){
+      if(this.ultraRenderer){
+        this.ultraRenderer.dispose();
+        this.ultraRenderer=null;
+      }
+      if(this.ultraTarget){
+        if(this.ultraTarget.depthTexture) this.ultraTarget.depthTexture.dispose();
+        this.ultraTarget.dispose();
+        this.ultraTarget=null;
+      }
+      if(this.ultraPostMaterial){this.ultraPostMaterial.dispose();this.ultraPostMaterial=null;}
+      if(this.ultraPostScene){
+        this.ultraPostScene.traverse(o=>{if(o.geometry)o.geometry.dispose();});
+        this.ultraPostScene=null;
+      }
+      if(this.ultraCanvas && this.ultraCanvas.parentNode) this.ultraCanvas.parentNode.removeChild(this.ultraCanvas);
+      this.ultraCanvas=null;
+      if(visualLayer===this) visualLayer=null;
     }
   };
 
