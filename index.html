@@ -302,7 +302,7 @@ function home(){
   P.innerHTML=`
     <div style="margin-bottom:14px">
       <h1>${NAME}</h1>
-      <div class="mut" style="margin-top:4px">Четыре предварительные архитектурные GLB-модели для адресных корпусов и четыре демонстрационные точки. Выберите здание, чтобы приблизить его.</div>
+      <div class="mut" style="margin-top:4px">Восемь демонстрационных корпусов с разной архитектурой. Выберите здание, чтобы приблизить его.</div>
     </div>
     ${legend()}
     <div style="margin-top:8px">`+
@@ -313,7 +313,7 @@ function home(){
         <b style="color:#0ea5e9">свободно ${s.free} из ${s.n}</b>
       </button>`;
     }).join('')+`</div>
-    <div class="mut" style="margin-top:12px">Корпуса 5–8 — демонстрационные точки. Геометрия и размеры новых GLB-моделей предварительные и требуют сверки с фотографиями и проектной документацией.</div>`;
+    <div class="mut" style="margin-top:12px">Четыре дополнительных корпуса — демонстрационные модели; их точные пятна застройки ещё не сверены с проектной документацией.</div>`;
   wireLegend();
   P.querySelectorAll('.row').forEach(b=>b.onclick=()=>tower(TW.find(t=>t.id==b.dataset.t)));
 }
@@ -497,8 +497,7 @@ function light(v){
 tm.oninput=()=>light(+tm.value);
 
 /* ===== 3D-модели башен (Three.js) ===== */
-// Первые четыре адресных корпуса используют отдельные GLB-модели.
-// Остальные демонстрационные корпуса сохраняют исходную процедурную геометрию.
+// Отдельные фасадные модели для четырёх адресных корпусов комплекса.
 const MODEL_URLS = [
   '/models/lazurny-5a.glb',
   '/models/lazurny-5d.glb',
@@ -506,9 +505,9 @@ const MODEL_URLS = [
   '/models/lazurny-5g.glb',
   '/models/residential-tower.glb',
   '/models/glass-office-tower.glb',
+  '/models/concrete-tower.glb',
   '/models/concrete-tower.glb'
 ];
-const USE_ADDRESS_GLB_MODELS = true;
 
 function addThreeTowers(){
   if(typeof THREE === 'undefined' || typeof GLTFLoader === 'undefined'){
@@ -584,188 +583,8 @@ function addThreeTowers(){
       TW.forEach((t, i) => {
         const url = MODEL_URLS[i % MODEL_URLS.length];
 
-        // Лазурный квартал: округлый голубой витражный фасад,
-        // светлые вертикальные пилоны и декоративная бело-золотая корона.
-        // Все элементы — непрозрачная геометрия с корректной глубиной.
-        if (i <= 3) {
-          const model = new THREE.Group();
-          const floors = t.fl;
-          const base = 5.8;
-          const floorH = 2.72;
-          const bodyH = floors * floorH;
-          const totalH = base + bodyH + 3.2;
-          const rx = t.w * 0.48;
-          const rz = t.d * 0.48;
-          const mat = (color, metalness=0.1, roughness=0.55) =>
-            new THREE.MeshStandardMaterial({color,metalness,roughness});
-          const glass = new THREE.MeshPhysicalMaterial({
-            color:0x087da7, metalness:0.28, roughness:0.22,
-            clearcoat:0.9, clearcoatRoughness:0.14,
-            reflectivity:0.82, side:THREE.DoubleSide
-          });
-          const glassAlt = new THREE.MeshPhysicalMaterial({
-            color:0x35a4c0, metalness:0.2, roughness:0.24,
-            clearcoat:0.85, side:THREE.DoubleSide
-          });
-          const white = mat(0xe7e8e5,0.12,0.48);
-          const ivory = mat(0xd4d5d0,0.08,0.66);
-          const dark = mat(0x243b48,0.45,0.3);
-          const gold = mat(0xb58a45,0.72,0.3);
-          const concrete = mat(0xc7c4ba,0.05,0.82);
-          const box=(name,sx,sy,sz,x,y,z,material,ry=0)=>{
-            const o=new THREE.Mesh(unitBoxGeometry,material);
-            o.name=name;o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.y=ry;model.add(o);return o;
-          };
-
-          // Двухэтажный коммерческий стилобат.
-          box('Cream podium',t.w+3.8,base,t.d+3.8,0,base/2,0,ivory);
-          box('Podium glass band',t.w+3.9,2.45,.12,0,3.45,t.d/2+1.92,glass);
-          box('Podium rear glass band',t.w+3.9,2.45,.12,0,3.45,-t.d/2-1.92,glass);
-          box('Podium left glass band',.12,2.45,t.d+3.6,-t.w/2-1.92,3.45,0,glass);
-          box('Podium right glass band',.12,2.45,t.d+3.6,t.w/2+1.92,3.45,0,glass);
-          for(let n=-5;n<=5;n++){
-            box('Podium front mullion',.075,2.5,.18,n*(t.w+3.8)/11,3.45,t.d/2+2.0,dark);
-            box('Podium rear mullion',.075,2.5,.18,n*(t.w+3.8)/11,3.45,-t.d/2-2.0,dark);
-          }
-          box('Podium entrance canopy',t.w*.42,.22,1.7,0,5.1,t.d/2+2.2,dark);
-
-          // Более прямоугольный корпус со скруглёнными углами.
-          // Стекло расположено плоскими секциями, а углы заняты широкими бетонными пилонами.
-          const cut=6.4;
-          const outline=new THREE.Shape();
-          outline.moveTo(-rx+cut,-rz);outline.lineTo(rx-cut,-rz);
-          outline.quadraticCurveTo(rx,-rz,rx,-rz+cut);
-          outline.lineTo(rx,rz-cut);outline.quadraticCurveTo(rx,rz,rx-cut,rz);
-          outline.lineTo(-rx+cut,rz);outline.quadraticCurveTo(-rx,rz,-rx,rz-cut);
-          outline.lineTo(-rx,-rz+cut);outline.quadraticCurveTo(-rx,-rz,-rx+cut,-rz);
-          const shellGeo=new THREE.ExtrudeGeometry(outline,{depth:bodyH,bevelEnabled:false,curveSegments:12});
-          shellGeo.rotateX(Math.PI/2);shellGeo.translate(0,bodyH,0);
-          const shell=new THREE.Mesh(shellGeo,glass);
-          shell.name='Soft rectangular blue-glass tower core';
-          model.add(shell);
-
-          // Витражные панели и оконные рамы на четырёх плоских сторонах.
-          const paneGeo=new THREE.BoxGeometry(1,1,.11);
-          const frameGeo=new THREE.BoxGeometry(1,1,.14);
-          const paneMatrices=[],frameMatrices=[],dummy=new THREE.Object3D();
-          const addInst=(arr,x,y,z,sx,sy,sz,rot=0)=>{
-            dummy.position.set(x,y,z);dummy.rotation.set(0,rot,0);
-            dummy.scale.set(sx,sy,sz);dummy.updateMatrix();arr.push(dummy.matrix.clone());
-          };
-          const frontCount=7,sideCount=6;
-          for(let f=0;f<floors;f++){
-            const y=base+(f+.5)*floorH;
-            for(let n=0;n<frontCount;n++){
-              const x=-rx+cut+.9+(n+.5)*(2*(rx-cut-.9)/frontCount);
-              const w=(2*(rx-cut-.9)/frontCount)*.72;
-              for(const sign of [-1,1]){
-                const z=sign*(rz+.07);
-                addInst(paneMatrices,x,y,z,w,floorH*.66,.11);
-                addInst(frameMatrices,x-w*.53,y,z+sign*.07,.055,floorH*.78,.14);
-                addInst(frameMatrices,x+w*.53,y,z+sign*.07,.055,floorH*.78,.14);
-              }
-            }
-            for(let n=0;n<sideCount;n++){
-              const z=-rz+cut+.8+(n+.5)*(2*(rz-cut-.8)/sideCount);
-              const w=(2*(rz-cut-.8)/sideCount)*.7;
-              for(const sign of [-1,1]){
-                const x=sign*(rx+.07);
-                addInst(paneMatrices,x,y,z,w,floorH*.66,.11,Math.PI/2);
-                addInst(frameMatrices,x+sign*.07,y,z-w*.53,.14,floorH*.78,.055,Math.PI/2);
-                addInst(frameMatrices,x+sign*.07,y,z+w*.53,.14,floorH*.78,.055,Math.PI/2);
-              }
-            }
-          }
-          const paneMesh=new THREE.InstancedMesh(paneGeo,glassAlt,paneMatrices.length);
-          paneMatrices.forEach((m,n)=>paneMesh.setMatrixAt(n,m));
-          paneMesh.instanceMatrix.needsUpdate=true;paneMesh.name='Flat blue curtain-wall glazing';
-          model.add(paneMesh);
-          const frameMesh=new THREE.InstancedMesh(frameGeo,dark,frameMatrices.length);
-          frameMatrices.forEach((m,n)=>frameMesh.setMatrixAt(n,m));
-          frameMesh.instanceMatrix.needsUpdate=true;frameMesh.name='Window vertical aluminium frames';
-          model.add(frameMesh);
-
-          // Светлые межэтажные плиты и угловые бетонные простенки.
-          for(let f=0;f<=floors;f++){
-            const y=base+f*floorH;
-            box('Front white slab band',t.w*.82,.14,.24,0,y,rz-.1,white);
-            box('Rear white slab band',t.w*.82,.14,.24,0,y,-rz+.1,white);
-            box('Left white slab band',.24,.14,t.d*.82,-rx+.1,y,0,white);
-            box('Right white slab band',.24,.14,t.d*.82,rx-.1,y,0,white);
-          }
-          for(const sx of [-1,1])for(const sz of [-1,1]){
-            box('Broad pale concrete corner pier',1.9,bodyH+.35,1.9,
-              sx*(rx-cut*.45),base+bodyH/2,sz*(rz-cut*.45),concrete);
-            box('Corner pier top cap',2.12,.42,2.12,
-              sx*(rx-cut*.45),base+bodyH+.12,sz*(rz-cut*.45),white);
-          }
-
-          // Небольшие лоджии на передней дуге фасада, с прозрачными ограждениями.
-          const rail=new THREE.MeshPhysicalMaterial({
-            color:0x9bc7d0,metalness:.18,roughness:.2,transparent:false
-          });
-          for(let f=2;f<floors-1;f+=2){
-            for(const a of [-.82,-.28,.28,.82]){
-              const x=(rx+.52)*Math.sin(a),z=(rz+.52)*Math.cos(a);
-              box('Curved facade balcony slab',2.35,.13,1.05,x,base+f*floorH+.18,z,a);
-              box('Balcony glass railing',2.28,.72,.055,
-                x,base+f*floorH+.58,z+.52*Math.cos(a),rail,a);
-              box('Balcony metal handrail',2.3,.045,.07,
-                x,base+f*floorH+.96,z+.55*Math.cos(a),gold,a);
-            }
-          }
-
-          // Сплошная бетонная плита крыши и бетонный парапет по периметру.
-          // Она закрывает верх стеклянного объёма, а не оставляет его открытым.
-          const roofY=base+bodyH;
-          box('Continuous reinforced concrete roof slab',t.w*.99,.48,t.d*.99,
-            0,roofY+.12,0,concrete);
-          box('Concrete roof edge front',t.w*.99,.52,.42,0,roofY+.25,rz-.05,white);
-          box('Concrete roof edge rear',t.w*.99,.52,.42,0,roofY+.25,-rz+.05,white);
-          box('Concrete roof edge left',.42,.52,t.d*.99,-rx+.05,roofY+.25,0,white);
-          box('Concrete roof edge right',.42,.52,t.d*.99,rx-.05,roofY+.25,0,white);
-          // Компактная кровельная корона: все элементы находятся ВНУТРИ
-          // проекции крыши, а не выступают за её внешний контур.
-          const crownX=rx*.55,crownZ=rz*.55;
-          box('Crown front beam',t.w*.62,.36,.34,0,roofY+1.55,crownZ,white);
-          box('Crown rear beam',t.w*.62,.36,.34,0,roofY+1.55,-crownZ,white);
-          box('Crown left beam',.34,.36,t.d*.62,-crownX,roofY+1.55,0,white);
-          box('Crown right beam',.34,.36,t.d*.62,crownX,roofY+1.55,0,white);
-          for(const sx of [-1,1]){
-            for(const sz of [-1,1]){
-              box('Crown corner upright',.32,1.6,.32,
-                sx*crownX,roofY+.85,sz*crownZ,white);
-            }
-          }
-          for(let n=-2;n<=2;n++){
-            box('Gold crown inset',1.45,.48,.07,n*1.7,roofY+1.05,crownZ+.18,gold);
-          }
-          box('Roof service core',t.w*.32,1.25,t.d*.30,0,roofY+.62,0,ivory);
-          box('Roof parapet front',t.w*.82,.38,.22,0,roofY+.25,rz*.55,white);
-          box('Roof parapet rear',t.w*.82,.38,.22,0,roofY+.25,-rz*.55,white);
-
-          batchBoxMeshes(model);
-          model.traverse(o=>{
-            if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}
-          });
-
-          const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0);
-          const yaw=(t.rot||0)*Math.PI/180;
-          const local=new THREE.Matrix4()
-            .makeTranslation(
-              (mc.x-this.anchor.x)/this.meterScale,
-              -(mc.y-this.anchor.y)/this.meterScale,
-              (mc.z-this.anchor.z)/this.meterScale
-            )
-            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2))
-            .multiply(new THREE.Matrix4().makeRotationY(yaw));
-          const root=new THREE.Group();
-          root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
-          root.updateMatrixWorld(true);
-          this.scene.add(root);this.towers.push(root);
-          map.triggerRepaint();
-          return;
-        }
+        // Адресные корпуса 5А, 5Д, 5Е и 5Г загружаются из отдельных
+        // детализированных GLB-моделей. Их фасады не дублируются процедурно.
 
         // Дополнительная группа: фасады собраны из полноценных оконных модулей,
         // межэтажных плит, вертикальных пилонов, балконов и законченных кровель.
@@ -918,7 +737,7 @@ function addThreeTowers(){
 
         // Детализированный жилой корпус: окна, простенки, балконы и кровля
         // проработаны по всем четырём сторонам, включая задний фасад.
-        if (i === 0 && !USE_ADDRESS_GLB_MODELS) {
+        if (i === 0) {
           const model=new THREE.Group();
           const W=t.w*.88,D=t.d*.88,H=t.fl*3.15,floors=t.fl;
           const base=4.2, roof=3.6, fh=(H-base-roof)/floors;
@@ -1104,7 +923,7 @@ function addThreeTowers(){
 
         // Вторая башня — отдельная архитектура: светлый камень, бронзовые детали,
         // ступенчатый верх и лоджии с чередующимся ритмом.
-        if (i === 1 && !USE_ADDRESS_GLB_MODELS) {
+        if (i === 1) {
           const model=new THREE.Group(),W=t.w*.9,D=t.d*.9,H=t.fl*3.15,floors=t.fl,base=3.8,roof=3.2,fh=(H-base-roof)/floors;
           const mat=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r});
           const stone=mat(0xc9bba8,.08,.82),ivory=mat(0xe8dfd1,.14,.58),bronze=mat(0x927b62,.62,.34);
@@ -1205,6 +1024,54 @@ function addThreeTowers(){
           );
           model.scale.set(sx, sy, sz);
           model.updateMatrix();
+
+          // Адресные GLB уже содержат полноценные окна, криволинейные
+          // витражные секции, пилоны, балконы, стилобат и кровельную корону.
+          // Для первых четырёх зданий не добавляем поверх них общие окна,
+          // чтобы не получить двойные рамы и наложенные балконные плиты.
+          if (i < 4) {
+            model.traverse(o => {
+              if (!o.isMesh) return;
+              o.frustumCulled = false;
+              o.castShadow = false;
+              o.receiveShadow = false;
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              const polished = mats.map(source => {
+                if (!source) return source;
+                const mat = source.clone();
+                mat.side = THREE.DoubleSide;
+                mat.transparent = false;
+                mat.opacity = 1;
+                mat.depthWrite = true;
+                mat.depthTest = true;
+                if ('roughness' in mat) mat.roughness = Math.max(0.2, Math.min(mat.roughness ?? 0.6, 0.82));
+                if ('metalness' in mat) mat.metalness = Math.min(mat.metalness ?? 0.05, 0.42);
+                mat.needsUpdate = true;
+                return mat;
+              });
+              o.material = Array.isArray(o.material) ? polished : polished[0];
+            });
+
+            const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
+            const yaw = (t.rot || 0) * Math.PI / 180;
+            const local = new THREE.Matrix4()
+              .makeTranslation(
+                (mc.x - this.anchor.x) / this.meterScale,
+                -(mc.y - this.anchor.y) / this.meterScale,
+                (mc.z - this.anchor.z) / this.meterScale
+              )
+              .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
+              .multiply(new THREE.Matrix4().makeRotationY(yaw));
+            const root = new THREE.Group();
+            root.matrixAutoUpdate = false;
+            root.matrix.copy(local);
+            root.add(model);
+            root.updateMatrixWorld(true);
+            this.scene.add(root);
+            this.towers.push(root);
+            map.triggerRepaint();
+            return;
+          }
 
           // Дополнительная настоящая геометрия фасада: отдельные стеклопакеты,
           // рамы и балконы. Это не плоская картинка поверх модели.
