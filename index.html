@@ -545,194 +545,171 @@ function addThreeTowers(){
       TW.forEach((t, i) => {
         const url = MODEL_URLS[i % MODEL_URLS.length];
 
-        // Первая башня — цельный изогнутый стеклянный фасад.
-        // Вместо отдельных оконных коробок используется одна непрерывная
-        // поверхность стекла с непрерывными линиями рам.
+        // Детализированный жилой корпус: окна, простенки, балконы и кровля
+        // проработаны по всем четырём сторонам, включая задний фасад.
         if (i === 0) {
-          const model = new THREE.Group();
-          const W = t.w * 0.88, D = t.d * 0.88, H = t.fl * 3.15;
-          const floors = t.fl;
-          const baseH = 4.2;
-          const topH = 3.0;
-          const facadeH = H - baseH - topH;
-          const floorH = facadeH / floors;
-          const bow = x => 1.15 * (1 - Math.pow(2*x/W, 2));
+          const model=new THREE.Group();
+          const W=t.w*.88,D=t.d*.88,H=t.fl*3.15,floors=t.fl;
+          const base=4.2, roof=3.6, fh=(H-base-roof)/floors;
+          const bow=x=>1.0*(1-Math.pow(2*x/W,2));
+          const material=(color,metalness,roughness,extra={})=>
+            new THREE.MeshStandardMaterial({color,metalness,roughness,...extra});
+          const concrete=material(0xd1cec3,.08,.78);
+          const trim=material(0xe6e2d8,.18,.48);
+          const frame=material(0x9aafb7,.72,.27);
+          const dark=material(0x263f4d,.48,.34);
+          const spandrel=material(0x315b6d,.28,.4);
+          const glass=new THREE.MeshPhysicalMaterial({
+            color:0x39768d,metalness:.2,roughness:.19,clearcoat:.95,
+            clearcoatRoughness:.12,reflectivity:.82,side:THREE.DoubleSide
+          });
+          const glass2=new THREE.MeshPhysicalMaterial({
+            color:0x6698aa,metalness:.16,roughness:.23,clearcoat:.8,
+            side:THREE.DoubleSide
+          });
+          const lit=new THREE.MeshStandardMaterial({
+            color:0xffd7a0,emissive:0x9a4d1c,emissiveIntensity:.22,
+            metalness:.05,roughness:.3
+          });
+          const box=(name,sx,sy,sz,x,y,z,mat,ry=0)=>{
+            const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
+            m.name=name;m.position.set(x,y,z);m.rotation.y=ry;model.add(m);return m;
+          };
 
-          const glass = new THREE.MeshPhysicalMaterial({
-            color: 0x28627e, metalness: 0.28, roughness: 0.27,
-            clearcoat: 0.72, clearcoatRoughness: 0.2,
-            side: THREE.DoubleSide
-          });
-          const glassLight = new THREE.MeshPhysicalMaterial({
-            color: 0x4b8298, metalness: 0.24, roughness: 0.3,
-            clearcoat: 0.55, side: THREE.DoubleSide
-          });
-          const ivory = new THREE.MeshStandardMaterial({
-            color: 0xdeddd5, metalness: 0.12, roughness: 0.5
-          });
-          const metal = new THREE.MeshStandardMaterial({
-            color: 0x9eafb5, metalness: 0.62, roughness: 0.32
-          });
-          const podiumMat = new THREE.MeshStandardMaterial({
-            color: 0x394b55, metalness: 0.18, roughness: 0.58
-          });
+          // Тёмная внутренняя конструкция и непрерывный стилобат.
+          box('Structural core',W-.45,H-.2,D-.45,0,H/2,0,material(0x354c58,.05,.9));
+          box('Podium',W+1,base,D+.9,0,base/2,0,material(0x344851,.18,.6));
 
-          // Единый несущий объём и цельный стилобат.
-          const core = new THREE.Mesh(
-            new THREE.BoxGeometry(W, H-0.3, D),
-            new THREE.MeshStandardMaterial({color:0x536d79, roughness:0.72})
-          );
-          core.position.y = H/2;
-          model.add(core);
+          // Функция создаёт полноценное окно с рамой и внутренним стеклом.
+          const windowUnit=(axis,sign,u,y,w,h,curve,lightOn)=>{
+            const front=axis==='front'||axis==='back';
+            const x=front?u:sign*(W/2+.13);
+            const z=front?sign*(D/2+curve+.16):u;
+            const paneMat=lightOn?lit:(Math.abs(Math.round(u*3))%4===0?glass2:glass);
+            box('Insulated glass window',w,h,.09,x,y,z,paneMat,front?0:Math.PI/2);
+            const dep=.14,b=.055;
+            if(front){
+              box('Window left frame',b,h+.1,dep,x-w/2,y,z,frame);
+              box('Window right frame',b,h+.1,dep,x+w/2,y,z,frame);
+              box('Window upper frame',w+.08,b,dep,x,y+h/2,z,frame);
+              box('Window sill',w+.1,b*1.4,dep,x,y-h/2,z,frame);
+              box('Window centre divider',.045,h,dep,x,y,z+.025,dark);
+            }else{
+              box('Window left frame',dep,h+.1,b,x,y,z-w/2,frame);
+              box('Window right frame',dep,h+.1,b,x,y,z+w/2,frame);
+              box('Window upper frame',dep,b,w+.08,x,y+h/2,z,frame);
+              box('Window sill',dep,b*1.4,w+.1,x,y-h/2,z,frame);
+              box('Window centre divider',dep,h,.045,x,y,z,dark);
+            }
+          };
 
-          const podium = new THREE.Mesh(new THREE.BoxGeometry(W+1.0,baseH,D+0.8),podiumMat);
-          podium.position.y = baseH/2;
-          model.add(podium);
-
-          // Строим одну непрерывную криволинейную поверхность фасада.
-          const nx = 48, ny = floors*3;
-          const positions = [], uvs = [], indices = [];
-          for(let iy=0; iy<=ny; iy++){
-            const v=iy/ny, y=baseH+v*facadeH;
-            for(let ix=0; ix<=nx; ix++){
-              const u=ix/nx, x=-W/2+u*W;
-              positions.push(x,y,D/2+bow(x)+0.075);
-              uvs.push(u,v);
+          // Передний и задний фасады: 8 оконных секций на каждом этаже.
+          for(const side of [1,-1]){
+            const bays=8,gap=.2,bw=(W-1)/bays;
+            for(let f=0;f<floors;f++){
+              const y=base+(f+.5)*fh;
+              for(let b=0;b<bays;b++){
+                const x=-W/2+.5+(b+.5)*bw,curve=bow(x);
+                const ww=bw-gap,wh=fh*.66;
+                windowUnit(side===1?'front':'back',side,x,y,ww,wh,curve,
+                  (f*7+b*3+(side===1?0:5))%21===0);
+                box('Facade spandrel panel',ww*.98,fh*.13,.11,x,y-fh*.39,
+                  side*(D/2+curve+.13),spandrel);
+                // Балконы распределены по фасаду, но не выступают чрезмерно.
+                if(side===1&&f>1&&f<floors-1&&(b===1||b===3||b===5||b===7)&&f%2===0){
+                  const bz=D/2+curve+.78;
+                  box('Balcony slab',ww*.9,.14,1.2,x,y-fh*.43,bz,concrete);
+                  box('Balcony glass railing',ww*.88,.76,.06,x,y-fh*.12,bz+.57,glass2);
+                  box('Balcony handrail',ww*.9,.045,.08,x,y+.28,bz+.57,frame);
+                  for(const e of [-1,1])
+                    box('Balcony side glass',.06,.7,1.08,x+e*ww*.44,y-fh*.12,bz,glass2);
+                }
+              }
             }
           }
-          for(let iy=0; iy<ny; iy++){
-            for(let ix=0; ix<nx; ix++){
-              const a=iy*(nx+1)+ix, b=a+1, c=a+(nx+1), d=c+1;
-              indices.push(a,c,b,b,c,d);
-            }
-          }
-          const facadeGeo = new THREE.BufferGeometry();
-          facadeGeo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-          facadeGeo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
-          facadeGeo.setIndex(indices);
-          facadeGeo.computeVertexNormals();
-          const mainGlass = new THREE.Mesh(facadeGeo,glass);
-          mainGlass.name='Continuous curved glass facade';
-          model.add(mainGlass);
 
-          // Цельные боковые стеклянные плоскости — без этажных разрывов.
+          // Оба боковых фасада: окна, металлические рамы и непрерывные простенки.
           for(const side of [-1,1]){
-            const sideGeo = new THREE.PlaneGeometry(D,facadeH,1,1);
-            const sideMesh = new THREE.Mesh(sideGeo,glassLight);
-            sideMesh.rotation.y = side===1 ? Math.PI/2 : -Math.PI/2;
-            sideMesh.position.set(side*(W/2+0.025),baseH+facadeH/2,0);
-            model.add(sideMesh);
-          }
-
-          // Непрерывные вертикальные стойки по всей высоте фасада.
-          const curvePoint = (x,y,extra) => new THREE.Vector3(x,y,D/2+bow(x)+extra);
-          for(let n=0;n<=12;n++){
-            const x=-W/2+n*W/12;
-            const pts=[];
-            for(let k=0;k<=32;k++){
-              const y=baseH+0.08+k*(facadeH-0.16)/32;
-              pts.push(curvePoint(x,y,0.12));
+            const bays=4,gap=.18,bw=(D-.8)/bays;
+            for(let f=0;f<floors;f++){
+              const y=base+(f+.5)*fh;
+              for(let b=0;b<bays;b++){
+                const z=-D/2+.4+(b+.5)*bw;
+                windowUnit('side',side,z,y,bw-gap,fh*.64,0,(f*5+b*3)%25===0);
+                box('Side spandrel',.11,fh*.13,bw-gap,side*(W/2+.13),y-fh*.39,z,spandrel);
+              }
             }
-            const line=new THREE.Mesh(
-              new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),48, n%3===0?0.075:0.035,5,false),
-              n%3===0?ivory:metal
-            );
-            model.add(line);
+            for(const edge of [-1,1])
+              box('Corner architectural pier',.42,H-base-roof+.3,.48,
+                side*(W/2+.13),base+(H-base-roof)/2,edge*(D/2+.13),trim);
           }
 
-          // Горизонтальные этажные линии идут через весь изгиб фасада.
-          for(let f=1;f<floors;f++){
-            const y=baseH+f*floorH;
+          // Межэтажные пояса по всем сторонам, чтобы этажи читались отдельно.
+          for(let f=0;f<=floors;f++){
+            const y=base+f*fh;
+            box('Front floor slab line',W+.25,.13,.38,0,y,D/2+.04,concrete);
+            box('Rear floor slab line',W+.25,.13,.38,0,y,-D/2-.04,concrete);
+            box('Left floor slab line',.38,.13,D+.25,-W/2-.04,y,0,concrete);
+            box('Right floor slab line',.38,.13,D+.25,W/2+.04,y,0,concrete);
+          }
+
+          // Вертикальные светлые пилоны и небольшие фасадные детали.
+          for(let n=0;n<5;n++){
+            const x=-W*.4+n*W*.2,z=D/2+bow(x)+.29;
+            box('Front ivory vertical pier',.34,H-base-roof+.5,.38,
+              x,base+(H-base-roof)/2,z,trim);
+          }
+          // Тонкая стеклянная линия на изогнутом фасаде подчёркивает форму.
+          for(const side of [1,-1]){
             const pts=[];
             for(let k=0;k<=48;k++){
               const x=-W/2+k*W/48;
-              pts.push(curvePoint(x,y,0.13));
+              pts.push(new THREE.Vector3(x,base+(H-base-roof)/2,side*(D/2+bow(x)+.22)));
             }
             model.add(new THREE.Mesh(
-              new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),64,0.035,5,false),
-              metal
-            ));
+              new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),64,.025,5,false),frame));
           }
 
-          // Несколько тонких непрерывных балконных/поясных линий, без
-          // отдельных выступающих коробок на каждом окне.
-          for(let f=3;f<floors;f+=3){
-            const y=baseH+f*floorH+0.12;
-            const pts=[];
-            for(let k=0;k<=48;k++){
-              const x=-W/2+k*W/48;
-              pts.push(curvePoint(x,y,0.2));
-            }
-            model.add(new THREE.Mesh(
-              new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),64,0.065,6,false),
-              ivory
-            ));
-          }
+          // Входная группа с козырьком и витражным лобби.
+          box('Lobby glass wall',W*.58,2.65,.1,0,2.05,D/2+.5,glass2);
+          box('Entrance canopy',W*.34,.18,1.35,0,3.55,D/2+.75,dark);
+          for(let n=-3;n<=3;n++)
+            box('Lobby mullion',.055,2.75,.13,n*W*.083,2.05,D/2+.57,frame);
+          box('Entrance door',1.45,2.35,.08,0,1.9,D/2+.64,glass);
 
-          // Светлые вертикальные архитектурные рёбра интегрированы в фасад.
+          // Кровля: парапет, техническая надстройка, вентиляция и отливы.
+          box('Roof front parapet',W+.3,.78,.26,0,H+.28,D/2,trim);
+          box('Roof rear parapet',W+.3,.78,.26,0,H+.28,-D/2,trim);
+          box('Roof left parapet',.26,.78,D,-W/2,H+.28,0,trim);
+          box('Roof right parapet',.26,.78,D,W/2,H+.28,0,trim);
+          box('Roof penthouse',W*.46,2.0,D*.44,0,H+1.0,-D*.08,concrete);
+          for(let n=0;n<4;n++){
+            box('Ventilation equipment',.9,.65,.8,-W*.17+n*W*.115,H+2.35,-D*.16,dark);
+          }
           for(let n=0;n<5;n++){
-            const x=-W*0.38+n*(W*0.19);
-            const z=D/2+bow(x)+0.2;
-            const rib=new THREE.Mesh(new THREE.BoxGeometry(0.42,facadeH+1.2,0.34),ivory);
-            rib.position.set(x,baseH+facadeH/2,z);
-            rib.rotation.y=Math.atan(4.6*1.15*x/(W*W));
-            model.add(rib);
+            const x=-W*.28+n*W*.14;
+            box('Slim roof fin',.18,2.15,.2,x,H+1.8,D*.17,trim);
           }
-
-          // Компактная верхняя часть: низкий карниз и 5 тонких вертикальных
-          // декоративных элементов, без широкой крыши, выступающей вперёд.
-          const roof = new THREE.Mesh(new THREE.BoxGeometry(W*0.94,0.48,D*0.9),ivory);
-          roof.position.set(0,H-0.12,0);
-          model.add(roof);
-          for(let n=0;n<5;n++){
-            const x=-W*0.28+n*W*0.14;
-            const fin=new THREE.Mesh(
-              new THREE.BoxGeometry(0.22,3.2,0.34),
-              n===2?metal:ivory
-            );
-            fin.position.set(x,H+1.45,-0.1);
-            fin.rotation.z=(-5+n*2.5)*Math.PI/180;
-            model.add(fin);
-          }
-
-          // У фасада стилобата — цельное остекление с редкими стойками.
-          const shopGlass=new THREE.Mesh(
-            new THREE.BoxGeometry(W*0.92,2.55,0.08),glassLight
-          );
-          shopGlass.position.set(0,2.05,D/2+0.43);
-          model.add(shopGlass);
-          for(let n=0;n<9;n++){
-            const x=-W*0.46+n*(W*0.115);
-            const mullion=new THREE.Mesh(new THREE.BoxGeometry(0.055,2.7,0.12),metal);
-            mullion.position.set(x,2.05,D/2+0.49);
-            model.add(mullion);
+          // Козырьки над окнами и водоотводы добавляют читаемую глубину.
+          for(let f=2;f<floors;f+=3){
+            const y=base+f*fh;
+            box('Front narrow sunshade',W*.96,.055,.16,0,y,D/2+.35,frame);
+            box('Rear narrow sunshade',W*.96,.055,.16,0,y,-D/2-.35,frame);
           }
 
           model.traverse(o=>{
-            if(o.isMesh){
-              o.frustumCulled=false;
-              o.castShadow=false;
-              o.receiveShadow=false;
-            }
+            if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}
           });
-
           const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0);
           const yaw=(t.rot||0)*Math.PI/180;
           const local=new THREE.Matrix4()
-            .makeTranslation(
-              (mc.x-this.anchor.x)/this.meterScale,
-              -(mc.y-this.anchor.y)/this.meterScale,
-              (mc.z-this.anchor.z)/this.meterScale
-            )
+            .makeTranslation((mc.x-this.anchor.x)/this.meterScale,
+              -(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
             .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2))
             .multiply(new THREE.Matrix4().makeRotationY(yaw));
           const root=new THREE.Group();
-          root.matrixAutoUpdate=false;
-          root.matrix.copy(local);
-          root.add(model);
-          root.updateMatrixWorld(true);
-          this.scene.add(root);
-          this.towers.push(root);
+          root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
+          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);
           map.triggerRepaint();
           return;
         }
