@@ -87,7 +87,12 @@ const TW=[
   {id:'2',address:'ул. Сарайшык, 5Д',c:[71.421159,51.136657],w:28,d:25,rot:0,fl:23},
   {id:'3',address:'ул. Сарайшык, 5Е',c:[71.422192,51.136839],w:28,d:25,rot:0,fl:24},
   // 5Г — адресная точка Яндекс Карт; этажность и габариты пока рабочие.
-  {id:'4',address:'ул. Сарайшык, 5Г',c:[71.421320,51.136347],w:26,d:24,rot:0,fl:21}
+  {id:'4',address:'ул. Сарайшык, 5Г',c:[71.421320,51.136347],w:26,d:24,rot:0,fl:21},
+  // Четыре дополнительные демонстрационные точки; их точные пятна застройки не подтверждены.
+  {id:'5',address:'Дополнительный корпус A',c:[71.425021,51.136199],w:22,d:20,rot:8,fl:22},
+  {id:'6',address:'Дополнительный корпус B',c:[71.423400,51.137250],w:20,d:23,rot:-7,fl:18},
+  {id:'7',address:'Дополнительный корпус C',c:[71.423900,51.136800],w:23,d:19,rot:12,fl:24},
+  {id:'8',address:'Дополнительный корпус D',c:[71.423000,51.135500],w:19,d:22,rot:-10,fl:16}
 ];
 const VIEW={center:[71.422542,51.136428],zoom:17.1,pitch:58,bearing:-35};
 /* ====================================================== */
@@ -297,7 +302,7 @@ function home(){
   P.innerHTML=`
     <div style="margin-bottom:14px">
       <h1>${NAME}</h1>
-      <div class="mut" style="margin-top:4px">Первый этап: четыре детализированных корпуса. Выберите башню, чтобы приблизить её.</div>
+      <div class="mut" style="margin-top:4px">Восемь демонстрационных корпусов с разной архитектурой. Выберите здание, чтобы приблизить его.</div>
     </div>
     ${legend()}
     <div style="margin-top:8px">`+
@@ -308,7 +313,7 @@ function home(){
         <b style="color:#0ea5e9">свободно ${s.free} из ${s.n}</b>
       </button>`;
     }).join('')+`</div>
-    <div class="mut" style="margin-top:12px">Остальные корпуса пока остаются картографическими объёмами. Их заменим следующими этапами.</div>`;
+    <div class="mut" style="margin-top:12px">Четыре дополнительных корпуса — демонстрационные модели; их точные пятна застройки ещё не сверены с проектной документацией.</div>`;
   wireLegend();
   P.querySelectorAll('.row').forEach(b=>b.onclick=()=>tower(TW.find(t=>t.id==b.dataset.t)));
 }
@@ -598,7 +603,7 @@ function addThreeTowers(){
 
           // Основной округлый корпус с голубым витражным остеклением.
           const shell=new THREE.Mesh(
-            new THREE.CylinderGeometry(1,1,bodyH,48,1,false),glass
+            new THREE.CylinderGeometry(1,1,bodyH,8,1,false),glass
           );
           shell.name='Continuous curved blue glass facade';
           shell.scale.set(rx,1,rz);
@@ -655,9 +660,9 @@ function addThreeTowers(){
           }
 
           // Четыре светлых вертикальных пилона формируют характерный силуэт.
-          for(const a of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
-            const x=(rx+.18)*Math.sin(a),z=(rz+.18)*Math.cos(a);
-            box('Full-height ivory facade pier',.62,bodyH+.25,.68,
+          for(const a of [Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4]){
+            const x=(rx*.86)*Math.sin(a),z=(rz*.86)*Math.cos(a);
+            box('Full-height light concrete corner pier',1.05,bodyH+.3,1.05,
               x,base+bodyH/2,z,a);
           }
 
@@ -717,6 +722,76 @@ function addThreeTowers(){
           this.scene.add(root);this.towers.push(root);
           map.triggerRepaint();
           return;
+        }
+
+        // Четыре дополнительных корпуса с разными силуэтами и материалами.
+        if(i>=4 && i<=7){
+          const model=new THREE.Group(),style=i-4,W=t.w*.9,D=t.d*.9,H=t.fl*2.95,base=4.5;
+          const mat=(c,m=.12,r=.62)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r});
+          const stone=[mat(0xd6d1c7),mat(0xbab3a8),mat(0xd8dbda),mat(0xc9bba9)][style];
+          const trim=[mat(0xf0eee8),mat(0xe4d9c9),mat(0xe9eeee),mat(0xe6d9c9)][style];
+          const glass=[new THREE.MeshPhysicalMaterial({color:0x397f98,metalness:.25,roughness:.2,clearcoat:.8}),new THREE.MeshPhysicalMaterial({color:0x536f79,metalness:.25,roughness:.22}),new THREE.MeshPhysicalMaterial({color:0x183d55,metalness:.42,roughness:.19}),new THREE.MeshPhysicalMaterial({color:0x70a0a6,metalness:.18,roughness:.23})][style];
+          const warm=mat(0x9a7955,.58,.35),dark=mat(0x34434a,.5,.32);
+          const box=(name,x,y,z,sx,sy,sz,m,ry=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.name=name;o.position.set(x,y,z);o.rotation.y=ry;model.add(o);return o;};
+          box('Commercial podium',0,base/2,0,W+2,base,D+2,style===2?dark:stone);
+          if(style===1){
+            box('Offset north wing',-W*.12,base+H*.41,-D*.22,W*.72,H*.82,D*.42,stone);
+            box('Offset south wing',W*.16,base+H*.34,D*.22,W*.62,H*.68,D*.42,trim);
+          }else if(style===2){
+            box('Central dark glass tower',0,base+H/2,0,W*.68,H,D*.72,glass);
+            box('Solid concrete side spine',-W*.4,base+H/2,0,W*.19,H,D*.84,stone);
+            box('Light side spine',W*.4,base+H*.41,0,W*.19,H*.82,D*.84,trim);
+          }else{
+            const core=box('Main chamfered residential volume',0,base+H/2,0,W,H,D,stone);
+            if(style===0)core.scale.set(1,.98,.92);
+            if(style===3)core.scale.set(.88,1,.94);
+          }
+          const fh=(H-2)/t.fl,ww=(W-2)/6;
+          for(let f=1;f<=t.fl;f++){
+            const y=base+(f-.5)*fh,upper=(style===1&&f>t.fl*.72)?1.8:0;
+            for(let n=0;n<6;n++){
+              const x=-W/2+1+(n+.5)*ww,z=D/2+upper+.12;
+              box('Front blue window',x,y,z,ww*.72,fh*.58,.14,glass);
+              box('Rear blue window',x,y,-z,ww*.72,fh*.58,.14,glass);
+              if(style!==2){
+                box('Vertical stone window pier',x-ww*.43,y,z+.04,.09,fh*.72,.18,trim);
+                box('Vertical stone window pier',x+ww*.43,y,z+.04,.09,fh*.72,.18,trim);
+              }
+            }
+            for(let n=0;n<5;n++){
+              const z=-D/2+1+(n+.5)*(D-2)/5;
+              box('Side window',W/2+.12,y,z,.14,fh*.58,(D-2)/5*.68,glass);
+              box('Side window',-W/2-.12,y,z,.14,fh*.58,(D-2)/5*.68,glass);
+            }
+            if((style===1||style===3)&&f>2&&f<t.fl-1&&f%2===0){
+              const x=-W/2+1+3.5*ww;
+              for(const side of [-1,1]){
+                box('Balcony slab',x,y-fh*.38,side*(D/2+upper+.55),ww*.9,.16,1.05,trim);
+                box('Balcony glass',x,y-fh*.06,side*(D/2+upper+1.08),ww*.86,.72,.06,glass);
+              }
+            }
+            if(f%3===0){
+              box('Horizontal facade belt',0,base+f*fh,D/2+.1,W+.2,.12,.18,trim);
+              box('Rear facade belt',0,base+f*fh,-D/2-.1,W+.2,.12,.18,trim);
+            }
+          }
+          if(style===0){
+            box('Roof crown',0,base+H+1,0,W*.58,.3,.3,warm);
+          }else if(style===1){
+            box('Stepped rooftop penthouse',-W*.1,base+H+1.1,0,W*.46,2.2,D*.5,trim);
+            box('Roof terrace canopy',0,base+H+.18,0,W*.72,.22,D*.65,warm);
+          }else if(style===2){
+            box('Sculpted roof fin',W*.24,base+H+1.5,0,.38,3,D*.78,trim);
+          }else{
+            box('Terrace crown',0,base+H+.35,0,W*.68,.55,D*.7,trim);
+            box('Roof pavilion',0,base+H+1.25,0,W*.34,1.8,D*.38,stone);
+          }
+          model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false;}});
+          const mc=maplibregl.MercatorCoordinate.fromLngLat(t.c,0),yaw=(t.rot||0)*Math.PI/180;
+          const local=new THREE.Matrix4().makeTranslation((mc.x-this.anchor.x)/this.meterScale,-(mc.y-this.anchor.y)/this.meterScale,(mc.z-this.anchor.z)/this.meterScale)
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2)).multiply(new THREE.Matrix4().makeRotationY(yaw));
+          const root=new THREE.Group();root.matrixAutoUpdate=false;root.matrix.copy(local);root.add(model);
+          root.updateMatrixWorld(true);this.scene.add(root);this.towers.push(root);map.triggerRepaint();return;
         }
 
         // Детализированный жилой корпус: окна, простенки, балконы и кровля
