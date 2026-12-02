@@ -508,6 +508,16 @@ function addThreeTowers(){
       this.camera = new THREE.Camera();
       this.scene = new THREE.Scene();
 
+      // Local-origin rendering: keep building vertices in metres near (0,0,0).
+      // Sending absolute Mercator coordinates (~0.7) and tiny metre scales
+      // to the GPU loses float32 precision at street-level zoom and causes
+      // geometry to shimmer / collapse while zooming.
+      this.anchor = maplibregl.MercatorCoordinate.fromLngLat(TW[0].c, 0);
+      this.meterScale = this.anchor.meterInMercatorCoordinateUnits();
+      this.anchorTransform = new THREE.Matrix4()
+        .makeTranslation(this.anchor.x, this.anchor.y, this.anchor.z)
+        .scale(new THREE.Vector3(this.meterScale, -this.meterScale, this.meterScale));
+
       // Освещение PBR: мягкий небесный свет и два крупных источника.
       this.scene.add(new THREE.HemisphereLight(0xdcecff, 0x55515a, 1.35));
       const sun = new THREE.DirectionalLight(0xfff0d8, 2.25);
@@ -707,20 +717,23 @@ function addThreeTowers(){
           });
 
           const mc = maplibregl.MercatorCoordinate.fromLngLat(t.c, 0);
-          const meterScale = mc.meterInMercatorCoordinateUnits();
           const yaw = (t.rot || 0) * Math.PI / 180;
 
-          // GLB Y-up -> MapLibre Z-up. Порядок преобразований важен:
-          // сначала ориентация модели, затем перевод в координаты карты.
-          const world = new THREE.Matrix4()
-            .makeTranslation(mc.x, mc.y, mc.z)
-            .scale(new THREE.Vector3(meterScale, -meterScale, meterScale))
+          // Store each tower relative to a nearby shared origin in metres.
+          // The tiny Mercator scale is applied to the camera matrix on the CPU,
+          // before GPU float32 conversion, preserving close-up vertex precision.
+          const local = new THREE.Matrix4()
+            .makeTranslation(
+              (mc.x - this.anchor.x) / this.meterScale,
+              -(mc.y - this.anchor.y) / this.meterScale,
+              (mc.z - this.anchor.z) / this.meterScale
+            )
             .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
             .multiply(new THREE.Matrix4().makeRotationY(yaw));
 
           const root = new THREE.Group();
           root.matrixAutoUpdate = false;
-          root.matrix.copy(world);
+          root.matrix.copy(local);
           root.add(model);
           root.add(facade);
           // Сохраняем процедурные декоративные детали отдельно:
@@ -741,7 +754,9 @@ function addThreeTowers(){
       this.towers.forEach(root => {
         if(root.userData.facadeDetails) root.userData.facadeDetails.visible = !closeZoom;
       });
-      this.camera.projectionMatrix.fromArray(matrix);
+      // Compose the map camera with the nearby local origin in JS double
+      // precision. This avoids sub-metre geometry being rounded away by the GPU.
+      this.camera.projectionMatrix.fromArray(matrix).multiply(this.anchorTransform);
       this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
       this.camera.matrixWorld.identity();
       this.camera.matrixWorldInverse.identity();
