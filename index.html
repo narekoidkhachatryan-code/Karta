@@ -753,19 +753,19 @@ function addThreeTowers(){
           };
           // Архитектурная композиция: четыре различающихся силуэта.
           if(style===0){
-            mass(0,0,W,H*0.98,D);
-            mass(-W*.12,0,W*.72,H*.14,D*.94,base+H*.98+H*.07,trim);
+            mass(0,0,W,D,H*.98);
+            mass(-W*.12,0,W*.72,D*.94,H*.14,base+H*.98+H*.07,trim);
           }else if(style===1){
-            mass(-W*.16,-D*.12,W*.68,H,D*.72);
-            mass(W*.18,D*.16,W*.58,H*.78,D*.68,base+H*.39,trim);
+            mass(-W*.16,-D*.12,W*.68,D*.72,H);
+            mass(W*.18,D*.16,W*.58,D*.68,H*.78,base+H*.39,trim);
           }else if(style===2){
-            mass(0,0,W*.74,H,D*.78,base+H/2,dark);
-            mass(-W*.39,0,W*.2,H,D*.92,base+H/2,stone);
-            mass(W*.39,0,W*.2,H*.86,D*.92,base+H*.43,trim);
+            mass(0,0,W*.74,D*.78,H,base+H/2,dark);
+            mass(-W*.39,0,W*.2,D*.92,H,base+H/2,stone);
+            mass(W*.39,0,W*.2,D*.92,H*.86,base+H*.43,trim);
           }else{
-            mass(0,0,W,H*.72,D);
-            mass(-W*.08,0,W*.84,H*.28,D*.84,base+H*.86,stone);
-            mass(W*.08,0,W*.68,H*.14,D*.68,base+H*1.07,trim);
+            mass(0,0,W,D,H*.72);
+            mass(-W*.08,0,W*.84,D*.84,H*.28,base+H*.86,stone);
+            mass(W*.08,0,W*.68,D*.68,H*.14,base+H*1.07,trim);
           }
 
           // Полноценная сетка окон на всех четырёх фасадах с рамами и подоконниками.
