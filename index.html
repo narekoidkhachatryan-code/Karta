@@ -1,18 +1,31 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Жилой комплекс — выбор квартиры</title>
+<title>Karta — Лазурный квартал</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{background:#0a0e14;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1a1f24}
 #map{position:fixed;inset:0}
 #wi{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;background:center/cover no-repeat;transition:opacity .4s}
-#wf{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;
-  border:18px solid #1a1c1e;border-bottom-width:58px;border-radius:14px;
-  box-shadow:inset 0 0 120px rgba(0,0,0,.45),inset 0 0 0 2px #3a3d42,0 0 40px rgba(0,0,0,.6);
-  background:linear-gradient(125deg,rgba(255,255,255,.12),rgba(255,255,255,0) 45%)}
-#wf:before{content:'';position:absolute;inset:0;background:linear-gradient(112deg,rgba(255,255,255,.14),transparent 24%,transparent 72%,rgba(255,255,255,.07));opacity:.8}#wf:after{content:'';position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:#1a1c1e;box-shadow:0 0 8px rgba(0,0,0,.5)}
+#wf{display:none;position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden;isolation:isolate}
+#wf .room-ceiling{position:absolute;left:0;right:0;top:0;height:7.5vh;background:linear-gradient(180deg,#b8b2a7 0%,#e6e1d7 70%,rgba(234,230,220,.72) 100%);box-shadow:0 9px 24px rgba(20,25,28,.24)}
+#wf .room-left{position:absolute;left:0;top:0;bottom:0;width:6.5vw;min-width:28px;background:linear-gradient(90deg,#c7c1b6,#ece8df 68%,rgba(231,228,220,.72));box-shadow:9px 0 22px rgba(18,25,28,.18)}
+#wf .room-right{position:absolute;right:0;top:0;bottom:0;width:6.5vw;min-width:28px;background:linear-gradient(270deg,#c9c3b9,#eee9e0 68%,rgba(232,228,219,.72));box-shadow:-9px 0 22px rgba(18,25,28,.18)}
+#wf .room-floor{position:absolute;left:0;right:0;bottom:0;height:17vh;background:linear-gradient(180deg,rgba(184,173,153,.72),#9d8b72 22%,#806d58 100%);box-shadow:0 -10px 24px rgba(20,24,27,.24)}
+#wf .room-floor:before{content:'';position:absolute;inset:12% 0 0;background:repeating-linear-gradient(90deg,rgba(53,42,31,.18) 0 1px,transparent 1px 9.5vw),repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 1px,transparent 1px 34px);opacity:.65}
+#wf .room-window{position:absolute;left:6.5vw;right:6.5vw;top:7.5vh;bottom:17vh;border:9px solid #d6d5cf;box-shadow:inset 0 0 0 2px rgba(255,255,255,.62),0 0 0 1px rgba(38,45,48,.48),0 12px 28px rgba(12,18,22,.20)}
+#wf .room-window:before{content:'';position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.12),transparent 24%,transparent 72%,rgba(255,255,255,.09));}
+#wf .room-mullion{position:absolute;top:0;bottom:0;width:7px;background:linear-gradient(90deg,#777e80,#f2f0e9 42%,#9ca1a0);box-shadow:1px 0 4px rgba(0,0,0,.22)}
+#wf .room-mullion.m1{left:33.333%}.room-mullion.m2{left:66.666%}
+#wf .room-transom{position:absolute;left:0;right:0;top:73%;height:6px;background:linear-gradient(180deg,#858b8a,#f4f1e9 52%,#9da19f);box-shadow:0 1px 5px rgba(0,0,0,.2)}
+#wf .room-sill{position:absolute;left:5.7vw;right:5.7vw;bottom:16.5vh;height:16px;background:linear-gradient(180deg,#f3f0e8,#b8b3a8 40%,#817b72);box-shadow:0 6px 12px rgba(0,0,0,.28)}
+#wf .room-curtain{position:absolute;top:6.5vh;bottom:16.5vh;width:5.8vw;min-width:24px;background:repeating-linear-gradient(90deg,rgba(245,242,232,.94) 0 5px,rgba(178,171,158,.68) 6px 9px,rgba(235,231,220,.88) 10px 16px);filter:drop-shadow(3px 4px 7px rgba(0,0,0,.16));opacity:.82}
+#wf .room-curtain.left{left:6.5vw}.room-curtain.right{right:6.5vw;transform:scaleX(-1)}
+#wf .room-light{position:absolute;top:4.2vh;width:8px;height:8px;border-radius:50%;background:#fff7d9;box-shadow:0 0 11px 4px rgba(255,235,184,.32)}
+#wf .room-light.l1{left:24%}.room-light.l2{right:24%}
+#wf .room-vignette{position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(15,18,20,.18)}
+@media(max-width:600px){#wf .room-window{left:7vw;right:7vw;border-width:6px}#wf .room-left,#wf .room-right{width:7vw}#wf .room-mullion{width:4px}#wf .room-curtain{width:6vw}}
 #tint{position:fixed;inset:0;pointer-events:none;z-index:1;transition:background .5s ease}
 #panel{position:fixed;left:14px;top:14px;bottom:14px;width:360px;max-width:calc(100% - 28px);
   background:rgba(255,255,255,.97);backdrop-filter:blur(12px);border-radius:16px;
@@ -58,7 +71,7 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
   #tm{width:130px}
 }
 </style></head><body>
-<div id="map"></div><div id="tint"></div><div id="wi"></div><div id="wf"></div>
+<div id="map"></div><div id="tint"></div><div id="wi"></div><div id="wf" aria-hidden="true"><div class="room-ceiling"></div><div class="room-left"></div><div class="room-right"></div><div class="room-window"><div class="room-mullion m1"></div><div class="room-mullion m2"></div><div class="room-transom"></div></div><div class="room-curtain left"></div><div class="room-curtain right"></div><div class="room-sill"></div><div class="room-floor"></div><div class="room-light l1"></div><div class="room-light l2"></div><div class="room-vignette"></div></div>
 <div id="top">
   <div class="bx"><button id="m1">Схема</button><button id="m2" class="on">Спутник</button></div>
   <div class="bx"><button id="statusToggle" aria-pressed="false">Статусы: выкл</button></div>
@@ -233,57 +246,42 @@ function getColorExpr(){
 const flt=()=>statusVisible?['in',['get','st'],['literal',Object.keys(show).filter(k=>show[k])]]:['==',['get','st'],'__hidden__'];
 
 function addAll(){
-  if(map.getLayer('building-3d'))map.removeLayer('building-3d');
-  if(!map.getSource('omt'))map.addSource('omt',{type:'vector',url:'https://tiles.openfreemap.org/planet'});
-  
-  // окружающие здания — более тёплый и современный вид
-  const districtMask={type:'Polygon',coordinates:[[[71.42025,51.13455],[71.43005,51.13455],[71.43005,51.13728],[71.42025,51.13728],[71.42025,51.13455]]]};
-  if(!map.getLayer('b3d'))map.addLayer({
-    id:'b3d',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:13,
-    // Внутри всего квартала отключаем картографические коробки OMT.
-    // Они накладывались на GLB и давали лишние вертикальные стены за крышами.
-    filter:['!', ['within', districtMask]],
-    paint:{
-      'fill-extrusion-color':[
-        'case',
-        ['>',['coalesce',['get','render_height'],6],80],'#8bb8d4',
-        ['match',['%',['round',['coalesce',['get','render_height'],6]],5],
-          0,'#f5efe6',1,'#ebe0d4',2,'#e4d4c4',3,'#f0e6e0',4,'#e8eef1','#efe6d8']
-      ],
-      'fill-extrusion-height':['coalesce',['get','render_height'],6],
-      'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
-      'fill-extrusion-opacity':.78,
-      'fill-extrusion-vertical-gradient':true
-    }
+  // Оставляем спутниковую подложку и наши адресные GLB-модели.
+  // Картографические fill-extrusion из OMT полностью отключены: они
+  // не совпадали с реальными пятнами застройки и рисовали серые коробки
+  // поверх/за нашими башнями. Фоновые дома остаются на спутниковом снимке.
+  ['building-3d','b3d'].forEach(id=>{
+    if(map.getLayer(id)) map.removeLayer(id);
   });
+  if(map.getSource('omt')){
+    const used=(map.getStyle().layers||[]).some(l=>l.source==='omt');
+    if(!used) map.removeSource('omt');
+  }
 
   if(!map.getSource('cxs')){
     map.addSource('cxs',{type:'geojson',data:{type:'FeatureCollection',features:SL}});
     map.addSource('cxu',{type:'geojson',data:{type:'FeatureCollection',features:U}});
-    
-    // плиты — почти прозрачные (визуал дают 3D-модели)
+
+    // Этажные плиты выключены: архитектурная геометрия уже находится в GLB.
     map.addLayer({
-      id:'cx-slab',type:'fill-extrusion',source:'cxs',
-      // GLB-модели уже показывают корпуса. Плиты совпадают с их
-      // поверхностями и создают z-fighting в общем depth buffer.
-      layout:{visibility:'none'},
+      id:'cx-slab',type:'fill-extrusion',source:'cxs',layout:{visibility:'none'},
       paint:{
-        'fill-extrusion-color':'#f1efe9',
+        'fill-extrusion-color':'#eee9df',
         'fill-extrusion-height':['get','h'],
         'fill-extrusion-base':['get','b'],
-        'fill-extrusion-opacity':0.035,
+        'fill-extrusion-opacity':0.02,
         'fill-extrusion-vertical-gradient':true
       }
     });
-    
-    // квартиры — полупрозрачные цветные объёмы для выбора статуса
+
+    // Цветовые объёмы квартир включаются только по запросу пользователя.
     map.addLayer({
       id:'cx-unit',type:'fill-extrusion',source:'cxu',filter:flt(),
       paint:{
         'fill-extrusion-color':getColorExpr(),
         'fill-extrusion-height':['get','h'],
         'fill-extrusion-base':['get','b'],
-        'fill-extrusion-opacity':0.12,
+        'fill-extrusion-opacity':0.18,
         'fill-extrusion-vertical-gradient':true
       }
     });
@@ -309,7 +307,7 @@ function refreshVisualModeUI(){
   visualModeToggle.textContent=ultra?'ULTRA REALISM: ВКЛ':'Обычная графика';
   visualModeToggle.classList.toggle('ultra',ultra);
   visualModeToggle.setAttribute('aria-pressed',String(ultra));
-  visualModeHint.textContent=ultra?'Отдельный PBR-рендер · AO · Bloom · тени':'Базовый рендер карты';
+  visualModeHint.textContent=ultra?'PBR · отражения · мягкие тени · AO':'Стандартный 3D-рендер';
 }
 visualModeToggle.onclick=()=>setVisualMode(visualMode==='ultra'?'normal':'ultra');
 refreshVisualModeUI();
@@ -369,18 +367,48 @@ function tower(t){
 }
 
 function plan(r){
-  const b=r-1,rw=110/Math.max(b,1);
-  let s=`<svg viewBox="0 0 220 150" style="width:100%;margin-top:12px;background:#f4f6f7;border-radius:10px;border:1px solid #e8ebed">
-    <g fill="none" stroke="#1f2937" stroke-width="1.8">
-      <rect x="8" y="8" width="204" height="134" rx="2"/>
-      <line x1="112" y1="8" x2="112" y2="142"/>`;
-  for(let i=1;i<b;i++)s+=`<line x1="112" y1="${8+i*(100/b)}" x2="212" y2="${8+i*(100/b)}"/>`;
-  s+=`<line x1="112" y1="112" x2="212" y2="112"/></g>
-    <g font-size="10" fill="#6b7280" text-anchor="middle" font-family="system-ui">
-      <text x="60" y="78">Гостиная-кухня</text>
-      <text x="162" y="130">С/у</text>`;
-  for(let i=0;i<b;i++)s+=`<text x="162" y="${8+i*(100/b)+(50/b)+4}">Спальня</text>`;
-  return s+(b==0?'<text x="162" y="70">Зона сна</text>':'')+'</g></svg>';
+  const bedrooms=Math.max(0,Math.min(3,Number(r)-1));
+  const roomParts=[];
+  const rightX=204, rightW=138, topY=16, totalH=190;
+  if(bedrooms===0){
+    roomParts.push(`<rect x="${rightX}" y="${topY}" width="${rightW}" height="${totalH}" rx="2" fill="#f7f2e9" stroke="#36434a" stroke-width="5"/><text x="273" y="111" text-anchor="middle" font-size="11" fill="#77838a">Гибкая зона</text>`);
+  } else {
+    const h=totalH/bedrooms;
+    for(let i=0;i<bedrooms;i++){
+      const y=topY+i*h;
+      roomParts.push(`<rect x="${rightX}" y="${y}" width="${rightW}" height="${h}" fill="#f7f2e9" stroke="#36434a" stroke-width="4"/>`);
+      roomParts.push(`<rect x="${rightX+16}" y="${y+13}" width="57" height="${Math.max(33,h-26)}" rx="3" fill="#e6e2d9" stroke="#9b9b92" stroke-width="1.4"/><rect x="${rightX+20}" y="${y+17}" width="22" height="12" rx="2" fill="#fff" stroke="#b6b5ad"/><rect x="${rightX+46}" y="${y+17}" width="22" height="12" rx="2" fill="#fff" stroke="#b6b5ad"/><rect x="${rightX+84}" y="${y+18}" width="43" height="${Math.max(15,h-37)}" rx="2" fill="#d5d0c4" stroke="#aaa69c"/><text x="${rightX+114}" y="${y+h-9}" font-size="9" text-anchor="middle" fill="#707b80">Спальня ${i+1}</text>`);
+    }
+  }
+  return `<svg viewBox="0 0 360 236" role="img" aria-label="Иллюстративная меблированная планировка квартиры" style="width:100%;margin-top:12px;background:#f5f3ed;border-radius:12px;border:1px solid #e2e4e3;box-shadow:0 4px 14px rgba(21,32,39,.07)">
+    <defs><pattern id="planGrid" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M12 0H0V12" fill="none" stroke="#e9e7e0" stroke-width=".6"/></pattern></defs>
+    <rect x="0" y="0" width="360" height="236" fill="url(#planGrid)"/>
+    <rect x="10" y="10" width="340" height="216" fill="#fbfaf6" stroke="#28363d" stroke-width="7"/>
+    <!-- кухня и санузел -->
+    <rect x="18" y="18" width="76" height="56" fill="#e9e5db" stroke="#6e7778" stroke-width="2"/>
+    <rect x="25" y="24" width="60" height="13" rx="2" fill="#c9c5b9" stroke="#98978f"/><circle cx="72" cy="30" r="3" fill="#7f8e90"/>
+    <rect x="25" y="46" width="28" height="21" rx="2" fill="#c5d5d9" stroke="#718b91"/><rect x="58" y="46" width="27" height="21" rx="2" fill="#d8d8d1" stroke="#9b9b92"/>
+    <text x="56" y="87" text-anchor="middle" font-size="9" fill="#68757a">Кухня</text>
+    <rect x="105" y="18" width="80" height="56" fill="#edf0eb" stroke="#6e7778" stroke-width="3"/>
+    <rect x="117" y="27" width="28" height="18" rx="3" fill="#d8e6e7" stroke="#8fa4a5"/><ellipse cx="163" cy="48" rx="10" ry="13" fill="#fff" stroke="#9da7a4"/>
+    <text x="145" y="67" text-anchor="middle" font-size="9" fill="#68757a">С/у</text>
+    <!-- гостиная -->
+    <rect x="18" y="96" width="168" height="119" fill="#f4f0e7" stroke="#36434a" stroke-width="5"/>
+    <rect x="30" y="109" width="62" height="29" rx="5" fill="#c8d0ca" stroke="#89978f" stroke-width="1.5"/><line x1="38" y1="109" x2="38" y2="138" stroke="#89978f"/><line x1="84" y1="109" x2="84" y2="138" stroke="#89978f"/>
+    <rect x="46" y="148" width="38" height="24" rx="4" fill="#d6c6ae" stroke="#a28f76"/>
+    <rect x="117" y="108" width="53" height="29" rx="2" fill="#d5d9d4" stroke="#8c9691"/><circle cx="143" cy="151" r="13" fill="#e4ddd0" stroke="#9c998f"/>
+    <rect x="29" y="183" width="132" height="18" rx="3" fill="#d9d4c8" stroke="#aaa59a"/>
+    <text x="101" y="211" text-anchor="middle" font-size="9" fill="#68757a">Гостиная</text>
+    <!-- спальни -->
+    ${roomParts.join('')}
+    <!-- вход и открывание дверей -->
+    <path d="M184 211 L184 190 M184 190 A21 21 0 0 1 205 211" fill="none" stroke="#b08f69" stroke-width="1.8"/>
+    <path d="M188 75 L208 75 M188 75 A20 20 0 0 0 208 95" fill="none" stroke="#b08f69" stroke-width="1.5"/>
+    <!-- окна -->
+    <path d="M24 10H88 M220 10H330" stroke="#7aa9b8" stroke-width="5"/>
+    <path d="M350 44V93 M350 122V170" stroke="#7aa9b8" stroke-width="5"/>
+    <text x="180" y="232" text-anchor="middle" font-size="8" fill="#7d8587">Планировочная схема · не проект БТИ</text>
+  </svg>`;
 }
 
 function unit(p){
@@ -398,7 +426,7 @@ function unit(p){
     </div>
     <div class="price">${mln(p.price)}</div>
     ${plan(p.rooms)}
-    <div class="mut" style="margin-top:8px">Схема планировки условная. Здесь будет настоящая планировка от застройщика.</div>
+    <div class="mut" style="margin-top:8px">Меблированная концептуальная схема. Точные размеры и перегородки нужно сверить с планом застройщика.</div>
     <button class="btn m" id="wv" style="margin-top:14px">Вид из окна</button>
     <div id="wc"></div>`;
   $('b0').onclick=()=>tower(t);
@@ -457,13 +485,14 @@ function showImg(i){
 
 function enterWin(p,t){
   WIN={on:true,c:[p.lon,p.lat],fl:p.f,pb:p.ob,vb:p.ob,out:2.2,img:false};
+  $('wf').style.display='block';
   HND.forEach(k=>map[k].disable());
   $('wf').style.display='block';
   // Сразу ставим камеру на координаты выбранной квартиры: анимация от центра башни
   // иначе временно уводила камеру и создавала впечатление скачка/мерцания.
   putCam();
   $('wc').innerHTML=`
-    <div class="mut" style="margin-top:14px">Вид из окна, этаж ${p.f}. Тяните карту, чтобы осмотреться.</div>
+    <div class="mut" style="margin-top:14px">Вид из квартиры, этаж ${p.f}. За панорамным окном — реальная спутниковая подложка района. Перетаскивайте мышью, чтобы менять направление.</div>
     <div class="g">
       <button class="btn" data-v="0">Вид 1</button>
       <button class="btn" data-v="-55">Вид 2</button>
@@ -576,13 +605,13 @@ function tuneMaterialForQuality(material, ultra){
   if(glass){
     const baseOpacity=Number.isFinite(base.opacity)?base.opacity:1;
     material.transparent=true;
-    material.opacity=ultra?Math.max(.52,Math.min(baseOpacity*.78,.74)):baseOpacity;
+    material.opacity=ultra?Math.max(.24,Math.min(baseOpacity*.92,.44)):baseOpacity;
     material.depthWrite=false;
     material.depthTest=true;
   }
   if(warmInterior && material.emissive){
     material.emissive.set(ultra?(isNight?0xffa866:0x68472c):0x000000);
-    material.emissiveIntensity=ultra?(isNight?.75:.10):(base.emissiveIntensity??0);
+    material.emissiveIntensity=ultra?(isNight?.18:.015):(base.emissiveIntensity??0);
   }
   material.needsUpdate=true;
 }
@@ -634,12 +663,12 @@ function createUltraPipeline(layer){
         uColor:{value:target.texture},
         uDepth:{value:target.depthTexture},
         uResolution:{value:new THREE.Vector2(2,2)},
-        uAO:{value:0.58},
-        uBloom:{value:0.035},
-        uExposure:{value:0.82},
-        uContrast:{value:1.02},
-        uSaturation:{value:0.985},
-        uSharpen:{value:0.035}
+        uAO:{value:0.34},
+        uBloom:{value:0.006},
+        uExposure:{value:0.90},
+        uContrast:{value:1.015},
+        uSaturation:{value:0.97},
+        uSharpen:{value:0.025}
       },
       vertexShader:`
         varying vec2 vUv;
@@ -803,14 +832,14 @@ function updateThreeLighting(v){
     layer.sunLight.position.set(Math.cos(az)*300,Math.sin(az)*300,altitude);
     layer.sunLight.target.position.set(0,0,18);
     layer.sunLight.color.set(isNight?0x9ab8e8:(v<30||v>62?0xffc28e:0xfff2de));
-    layer.sunLight.intensity=isNight?.14:(0.66+day*.22);
+    layer.sunLight.intensity=isNight?.12:(0.58+day*.14);
     layer.sunLight.target.updateMatrixWorld(true);
     layer.sunLight.shadow.needsUpdate=true;
   }
-  if(layer.hemiLight) layer.hemiLight.intensity=isNight?.22:(.46+day*.10);
+  if(layer.hemiLight) layer.hemiLight.intensity=isNight?.18:(.36+day*.07);
   if(layer.fillLight){
     layer.fillLight.color.set(isNight?0x769bd8:0xa9d5ef);
-    layer.fillLight.intensity=isNight?.10:.14;
+    layer.fillLight.intensity=isNight?.07:.09;
   }
   if(layer.towers){
     layer.towers.forEach(root=>root.traverse(o=>{
@@ -818,7 +847,7 @@ function updateThreeLighting(v){
       const mats=Array.isArray(o.material)?o.material:[o.material];
       mats.forEach(m=>{
         if(m && m.userData && m.userData.kartaWarmInterior){
-          m.emissiveIntensity=visualMode==='ultra'?(isNight?.36:.035):0;
+          m.emissiveIntensity=visualMode==='ultra'?(isNight?.15:.012):0;
         }
       });
     }));
@@ -837,13 +866,13 @@ function applyVisualMode(layer){
   }
   const ultra=visualMode==='ultra';
   if(layer.scene){
-    layer.scene.environmentIntensity=ultra?0.76:0.62;
+    layer.scene.environmentIntensity=ultra?0.68:0.58;
     layer.scene.background=null;
   }
-  if(layer.hemiLight) layer.hemiLight.intensity=ultra?(isNight?.25:.55):(isNight?.22:.46);
+  if(layer.hemiLight) layer.hemiLight.intensity=ultra?(isNight?.20:.46):(isNight?.18:.38);
   if(layer.sunLight){
-    layer.sunLight.intensity=ultra?(isNight?.14:.88):(isNight?.12:.72);
-    layer.sunLight.shadow.mapSize.set(ultra?3072:768,ultra?3072:768);
+    layer.sunLight.intensity=ultra?(isNight?.12:.72):(isNight?.10:.62);
+    layer.sunLight.shadow.mapSize.set(ultra?4096:1024,ultra?4096:1024);
     layer.sunLight.shadow.camera.left=ultra?-360:-420;
     layer.sunLight.shadow.camera.right=ultra?360:420;
     layer.sunLight.shadow.camera.top=ultra?360:420;
@@ -851,13 +880,13 @@ function applyVisualMode(layer){
     layer.sunLight.shadow.camera.near=1;
     layer.sunLight.shadow.camera.far=850;
     layer.sunLight.shadow.camera.updateProjectionMatrix();
-    layer.sunLight.shadow.radius=ultra?5:3;
+    layer.sunLight.shadow.radius=ultra?4:2;
     layer.sunLight.shadow.bias=ultra?-.00010:-.00018;
     layer.sunLight.shadow.normalBias=ultra?.014:.025;
     layer.sunLight.shadow.needsUpdate=true;
     if(layer.sunLight.shadow.map){layer.sunLight.shadow.map.dispose();layer.sunLight.shadow.map=null;}
   }
-  if(layer.fillLight) layer.fillLight.intensity=ultra?(isNight?.12:.16):(isNight?.10:.13);
+  if(layer.fillLight) layer.fillLight.intensity=ultra?(isNight?.08:.11):(isNight?.07:.09);
   if(layer.renderer){
     layer.renderer.outputColorSpace=THREE.SRGBColorSpace;
     layer.renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -875,12 +904,12 @@ function applyVisualMode(layer){
     layer.ultraRenderer.shadowMap.needsUpdate=true;
     if(layer.ultraPostMaterial){
       const u=layer.ultraPostMaterial.uniforms;
-      u.uAO.value=ultra?0.58:0.0;
-      u.uBloom.value=ultra?0.035:0.0;
-      u.uExposure.value=ultra?0.82:0.90;
-      u.uContrast.value=ultra?1.02:1.0;
-      u.uSaturation.value=ultra?0.985:1.0;
-      u.uSharpen.value=ultra?.035:0.0;
+      u.uAO.value=ultra?0.34:0.0;
+      u.uBloom.value=ultra?0.006:0.0;
+      u.uExposure.value=ultra?0.90:0.94;
+      u.uContrast.value=ultra?1.015:1.0;
+      u.uSaturation.value=ultra?0.97:1.0;
+      u.uSharpen.value=ultra?.025:0.0;
     }
   }
   if(layer.groundShadow) layer.groundShadow.visible=ultra;
@@ -957,7 +986,7 @@ function addThreeTowers(){
         texture.minFilter = THREE.LinearMipmapLinearFilter;
         texture.magFilter = THREE.LinearFilter;
         this.scene.environment = texture;
-        this.scene.environmentIntensity = 0.82;
+        this.scene.environmentIntensity = 0.66;
         applyVisualMode(this);
         this.map.triggerRepaint();
       }, undefined, err => {
@@ -1147,9 +1176,9 @@ function addThreeTowers(){
                   const curtainWall = /curtainwall/.test(materialName);
                   const balconyGlass = /balcony safety|balustrade|railing/.test(materialName) || railLike;
                   const glassTint = source.color
-                    ? source.color.clone().lerp(new THREE.Color(0x9ca9ad), 0.58)
-                    : new THREE.Color(0x829eaa);
-                  const glassOpacity = balconyGlass ? 0.24 : curtainWall ? 0.46 : 0.60;
+                    ? source.color.clone().lerp(new THREE.Color(0xb7c9cf), 0.70)
+                    : new THREE.Color(0xa9c0c8);
+                  const glassOpacity = balconyGlass ? 0.24 : curtainWall ? 0.44 : 0.36;
                   const glass = new THREE.MeshPhysicalMaterial({
                     name: source.name,
                     color: glassTint,
@@ -1157,19 +1186,19 @@ function addThreeTowers(){
                     normalMap: source.normalMap || null,
                     roughnessMap: source.roughnessMap || null,
                     metalnessMap: source.metalnessMap || null,
-                    metalness: 0.015,
-                    roughness: balconyGlass ? 0.16 : Math.max(0.12, Math.min(source.roughness ?? 0.18, 0.22)),
-                    clearcoat: 0.78,
-                    clearcoatRoughness: 0.085,
-                    reflectivity: 0.68,
-                    ior: 1.48,
+                    metalness: 0.025,
+                    roughness: balconyGlass ? 0.20 : Math.max(0.14, Math.min(source.roughness ?? 0.18, 0.24)),
+                    clearcoat: 0.72,
+                    clearcoatRoughness: 0.11,
+                    reflectivity: 0.58,
+                    ior: 1.50,
                     transparent: true,
                     opacity: glassOpacity,
                     depthWrite: false,
                     depthTest: true,
                     side: THREE.DoubleSide
                   });
-                  glass.envMapIntensity = balconyGlass ? 0.48 : 0.82;
+                  glass.envMapIntensity = balconyGlass ? 0.40 : 0.68;
                   glass.alphaTest = 0;
                   glass.needsUpdate = true;
                   return glass;
@@ -1182,20 +1211,20 @@ function addThreeTowers(){
                 mat.side = THREE.DoubleSide;
                 if(mat.color && !metalLike){
                   // The photographed limestone is warm ivory, not pure white.
-                  mat.color.multiplyScalar(0.80);
+                  mat.color.multiplyScalar(0.88);
                 }
                 mat.depthTest = true;
                 mat.transparent = false;
                 mat.opacity = 1;
                 mat.depthWrite = true;
                 if ('roughness' in mat) {
-                  mat.roughness = metalLike ? 0.44 : Math.max(0.82, mat.roughness ?? 0.84);
+                  mat.roughness = metalLike ? 0.36 : Math.max(0.74, mat.roughness ?? 0.78);
                 }
                 if ('metalness' in mat) {
-                  mat.metalness = metalLike ? 0.44 : Math.min(mat.metalness ?? 0.02, 0.025);
+                  mat.metalness = metalLike ? 0.38 : Math.min(mat.metalness ?? 0.02, 0.025);
                 }
                 if ('envMapIntensity' in mat || mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
-                  mat.envMapIntensity = metalLike ? 0.72 : 0.34;
+                  mat.envMapIntensity = metalLike ? 0.60 : 0.30;
                 }
                 mat.needsUpdate = true;
                 return mat;
