@@ -1174,6 +1174,10 @@ function addThreeTowers(){
           // visible for later survey-based alignment instead of deforming it.
           const targetH = t.fl * 3.15;
           const uniformScale = targetH / size.y;
+          // Footprint dimensions are used by the soft contact shadow below.
+          // Derive them from the GLB bounds so every model keeps its proportions.
+          const targetW = size.x * uniformScale;
+          const targetD = size.z * uniformScale;
 
           model.position.set(
             -center.x * uniformScale,
