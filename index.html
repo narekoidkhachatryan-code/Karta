@@ -53,10 +53,23 @@ h1,h2{margin:0;font-size:20px;font-weight:650;letter-spacing:-.02em}
 #top button{border:0;background:none;font:550 13px system-ui,sans-serif;padding:4px 10px;cursor:pointer;border-radius:7px;transition:all .15s}
 #top button.on{background:#111827;color:#fff}
 #top .quality-bx{min-width:174px}
+#modelStatus{display:flex;align-items:center;gap:7px;min-width:142px;font-size:11px;color:#53616b;white-space:nowrap}
+#modelStatus .dot{width:8px;height:8px;border-radius:50%;background:#d69b32;box-shadow:0 0 0 3px rgba(214,155,50,.13);flex:0 0 auto}
+#modelStatus.ready .dot{background:#269b68;box-shadow:0 0 0 3px rgba(38,155,104,.13)}
+#modelStatus.error .dot{background:#d64b4b;box-shadow:0 0 0 3px rgba(214,75,75,.13)}
+#modelStatus .track{height:4px;width:42px;border-radius:8px;background:#e5e9ec;overflow:hidden}
+#modelStatus .track span{display:block;height:100%;width:0;background:#3985b9;transition:width .2s ease}
+@media(max-width:600px){#modelStatus{min-width:112px;font-size:10px}#modelStatus .track{width:28px}}
 #visualModeToggle{display:block;width:100%;margin-top:5px;padding:8px 11px;border:1px solid #d6dde3;border-radius:9px;background:#f7f9fa;color:#23313b;font:650 12px system-ui,sans-serif;letter-spacing:.01em}
 #visualModeToggle.ultra{background:linear-gradient(135deg,#102b3d,#24536c);border-color:#173d53;color:#fff;box-shadow:0 3px 12px rgba(13,54,75,.25)}
 #visualModeHint{margin:4px 2px 0;font-size:10px;line-height:1.3;color:#76838c;max-width:150px}
 #visualModeToggle:focus-visible{outline:2px solid #3b82f6;outline-offset:3px}
+#flightControls{display:flex;gap:5px;align-items:center}
+#flightControls button{background:#f5f7f8;border:1px solid #dce2e6;border-radius:8px;padding:7px 9px;font-size:12px;font-weight:650;color:#24323b;white-space:nowrap}
+#flightControls button.primary{background:#142f40;border-color:#142f40;color:#fff}
+#flightControls button:disabled{opacity:.55;cursor:wait}
+#flightHint{font-size:10px;color:#75828a;margin-top:4px;max-width:230px}
+@media(max-width:600px){#flightControls{gap:3px}#flightControls button{padding:7px 6px;font-size:10px}#flightHint{display:none}}
 #tm{width:210px;display:block;accent-color:#3b82f6}
 button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 .price{font-size:24px;font-weight:700;letter-spacing:-.03em;margin:6px 0 2px}
@@ -75,8 +88,10 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 <div id="top">
   <div class="bx"><button id="m1">Схема</button><button id="m2" class="on">Спутник</button></div>
   <div class="bx"><button id="statusToggle" aria-pressed="false">Статусы: выкл</button></div>
+  <div class="bx"><div class="mut">Камера-дрон</div><div id="flightControls"><button id="cameraOverview" type="button">Обзор</button><button id="cameraApproach" type="button">Подлёт</button><button id="cameraOrbit" class="primary" type="button">Облёт</button></div><div id="flightHint">Плавные пролёты над кварталом и вокруг выбранного корпуса</div></div>
   <div class="bx quality-bx"><div class="mut">Качество 3D</div><button id="visualModeToggle" aria-pressed="false" title="Переключить обычный и отдельный Ultra 3D-рендер">Обычная графика</button><div id="visualModeHint">Базовый режим визуализации</div></div>
   <div class="bx"><div class="mut" id="tl">День</div><input id="tm" type="range" min="0" max="100" value="50" aria-label="Время суток"></div>
+  <div class="bx" id="modelStatus" role="status" aria-live="polite"><span class="dot"></span><span id="modelStatusText">3D-модели: ожидание</span><span class="track"><span id="modelStatusBar"></span></span></div>
 </div>
 <aside id="panel"></aside>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -940,6 +955,29 @@ function setVisualMode(mode){
 // Отдельная длинная модель для дома 5 и четыре варианта башенных фасадов для остальных адресных корпусов.
 const MODEL_URLS = TW.map(t => t.model);
 
+// Состояние загрузки считается по корпусам, а не по уникальным GLB-файлам:
+// повторно используемая модель тоже должна быть учтена для каждого здания.
+const modelLoadState = { total: TW.length, loaded: 0, failed: 0 };
+function updateModelStatus(){
+  const root = document.getElementById('modelStatus');
+  const label = document.getElementById('modelStatusText');
+  const bar = document.getElementById('modelStatusBar');
+  if(!root || !label || !bar) return;
+  const done = modelLoadState.loaded + modelLoadState.failed;
+  const pct = modelLoadState.total ? Math.round(done / modelLoadState.total * 100) : 0;
+  bar.style.width = pct + '%';
+  root.classList.toggle('ready', done === modelLoadState.total && modelLoadState.failed === 0);
+  root.classList.toggle('error', modelLoadState.failed > 0);
+  if(done < modelLoadState.total){
+    label.textContent = `3D-модели: ${modelLoadState.loaded}/${modelLoadState.total}`;
+  }else if(modelLoadState.failed){
+    label.textContent = `Загружено ${modelLoadState.loaded}, ошибок ${modelLoadState.failed}`;
+  }else{
+    label.textContent = `Все корпуса загружены: ${modelLoadState.loaded}/${modelLoadState.total}`;
+  }
+}
+updateModelStatus();
+
 function addThreeTowers(){
   if(typeof THREE === 'undefined' || typeof GLTFLoader === 'undefined'){
     setTimeout(addThreeTowers, 80);
@@ -1114,7 +1152,7 @@ function addThreeTowers(){
           const model = gltf.scene.clone(true);
           model.updateMatrixWorld(true);
 
-          // Измеряем исходную GLB-модель и подгоняем под габариты адресного корпуса.
+          // Измеряем исходную GLB-модель и сохраняем её архитектурные пропорции.
           // Для дома 5 используется отдельная вытянутая 14-этажная модель крыла.
           const bounds = new THREE.Box3().setFromObject(model);
           const size = new THREE.Vector3();
@@ -1128,24 +1166,21 @@ function addThreeTowers(){
             return;
           }
 
-          // Небольшой отступ от соседних корпусов, чтобы геометрия
-          // не пересекалась с соседними башнями.
-          const targetW = t.w * 0.88;
-          const targetD = t.d * 0.88;
+          // Preserve the architectural proportions of the authored GLB.
+          // Earlier builds scaled X/Y/Z independently to fit approximate map
+          // footprints. That visibly stretched balconies, window bays and slabs.
+          // The model's authored vertical axis is Y; use one uniform scale based
+          // on the working storey count and let any footprint mismatch remain
+          // visible for later survey-based alignment instead of deforming it.
           const targetH = t.fl * 3.15;
-          const sx = targetW / size.x;
-          // Fit each district building to its documented storey count.
-          // This corrects the roof height and prevents tall models from floating
-          // above the satellite footprint or being stretched beyond their floors.
-          const sy = targetH / size.y;
-          const sz = targetD / size.z;
+          const uniformScale = targetH / size.y;
 
           model.position.set(
-            -center.x * sx,
-            -bounds.min.y * sy,
-            -center.z * sz
+            -center.x * uniformScale,
+            -bounds.min.y * uniformScale,
+            -center.z * uniformScale
           );
-          model.scale.set(sx, sy, sz);
+          model.scale.setScalar(uniformScale);
           model.updateMatrix();
 
           // GLB уже содержат полноценные окна, криволинейные
@@ -1257,13 +1292,19 @@ function addThreeTowers(){
             root.updateMatrixWorld(true);
             this.scene.add(root);
             this.towers.push(root);
+            modelLoadState.loaded++;
+            updateModelStatus();
             applyVisualMode(this);
             this.renderer.shadowMap.needsUpdate = true;
             map.triggerRepaint();
             return;
           }
 
-        }).catch(err => console.warn('Не удалось загрузить модель', url, err));
+        }).catch(err => {
+          modelLoadState.failed++;
+          updateModelStatus();
+          console.warn('Не удалось загрузить модель корпуса ' + t.address + ': ' + url, err);
+        });
       });
     },
     render(gl, matrix){
@@ -1319,6 +1360,61 @@ function addThreeTowers(){
 
   map.addLayer(layer);
 }
+
+/* ===== Кинематографическая камера-дрон ===== */
+let orbitTimer = null;
+let orbitActive = false;
+const cameraOverview = $('cameraOverview');
+const cameraApproach = $('cameraApproach');
+const cameraOrbit = $('cameraOrbit');
+function stopCameraFlight(){
+  orbitActive = false;
+  if(orbitTimer){clearTimeout(orbitTimer);orbitTimer=null;}
+  if(map && map.stop) map.stop();
+  if(cameraOrbit){cameraOrbit.textContent='Облёт';cameraOrbit.classList.add('primary');}
+}
+function activeBuilding(){
+  const t = TW.find(x => x.id === selId) || TW.find(x => x.id === '2') || TW[0];
+  return t;
+}
+function cameraToOverview(){
+  stopCameraFlight();
+  map.flyTo({center:VIEW.center,zoom:16.25,pitch:56,bearing:-35,duration:2600,essential:true,curve:1.35});
+}
+function cameraApproachBuilding(){
+  stopCameraFlight();
+  const t=activeBuilding();
+  map.flyTo({center:t.c,zoom:18.15,pitch:70,bearing:(t.rot||0)-28,duration:3000,essential:true,curve:1.45});
+}
+function startCameraOrbit(){
+  if(orbitActive){stopCameraFlight();return;}
+  const t=activeBuilding();
+  orbitActive=true;
+  cameraOrbit.textContent='Стоп';
+  cameraOrbit.classList.remove('primary');
+  const shots=[
+    {zoom:17.65,pitch:66,bearing:-48,offset:[0.00055,0.00032]},
+    {zoom:18.15,pitch:73,bearing:38,offset:[-0.00028,0.00020]},
+    {zoom:17.9,pitch:69,bearing:126,offset:[-0.00042,-0.00024]},
+    {zoom:18.05,pitch:72,bearing:218,offset:[0.00035,-0.00020]},
+    {zoom:17.65,pitch:66,bearing:312,offset:[0.00055,0.00032]}
+  ];
+  let step=0;
+  const next=()=>{
+    if(!orbitActive)return;
+    const shot=shots[step%shots.length];
+    map.easeTo({center:[t.c[0]+shot.offset[0],t.c[1]+shot.offset[1]],zoom:shot.zoom,pitch:shot.pitch,bearing:shot.bearing,duration:4200,easing:x=>x<0.5?2*x*x:1-Math.pow(-2*x+2,2)/2,essential:true});
+    step++;
+    orbitTimer=setTimeout(next,4350);
+  };
+  next();
+}
+cameraOverview.addEventListener('click',cameraToOverview);
+cameraApproach.addEventListener('click',cameraApproachBuilding);
+cameraOrbit.addEventListener('click',startCameraOrbit);
+map.on('dragstart',()=>{if(orbitActive)stopCameraFlight();});
+map.on('zoomstart',()=>{if(orbitActive)stopCameraFlight();});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&orbitActive)stopCameraFlight();});
 
 /* стиль карты */
 const m1=$('m1'),m2=$('m2');
