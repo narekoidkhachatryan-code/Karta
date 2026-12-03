@@ -1015,6 +1015,31 @@ function addThreeTowers(){
       this.scene.environment = fallbackEnv;
       this.scene.environmentIntensity = 0.72;
 
+      // Fine procedural mineral grain for the light limestone/concrete surfaces.
+      // This is a subtle material detail layer, not a substitute for scanned facade textures.
+      const stoneNoiseCanvas = document.createElement('canvas');
+      stoneNoiseCanvas.width = 256;
+      stoneNoiseCanvas.height = 256;
+      const stoneNoiseCtx = stoneNoiseCanvas.getContext('2d');
+      const stoneNoiseImage = stoneNoiseCtx.createImageData(256, 256);
+      let stoneSeed = 27491;
+      for (let n = 0; n < stoneNoiseImage.data.length; n += 4) {
+        stoneSeed = (stoneSeed * 1664525 + 1013904223) >>> 0;
+        const grain = 112 + ((stoneSeed >>> 24) % 32);
+        stoneNoiseImage.data[n] = grain;
+        stoneNoiseImage.data[n + 1] = grain;
+        stoneNoiseImage.data[n + 2] = grain;
+        stoneNoiseImage.data[n + 3] = 255;
+      }
+      stoneNoiseCtx.putImageData(stoneNoiseImage, 0, 0);
+      this.stoneBumpTexture = new THREE.CanvasTexture(stoneNoiseCanvas);
+      this.stoneBumpTexture.wrapS = THREE.RepeatWrapping;
+      this.stoneBumpTexture.wrapT = THREE.RepeatWrapping;
+      this.stoneBumpTexture.repeat.set(3, 3);
+      this.stoneBumpTexture.generateMipmaps = true;
+      this.stoneBumpTexture.minFilter = THREE.LinearMipmapLinearFilter;
+      this.stoneBumpTexture.magFilter = THREE.LinearFilter;
+
       const envLoader = new THREE.TextureLoader();
       envLoader.load('/assets/karta-urban-env.jpg', texture => {
         texture.mapping = THREE.EquirectangularReflectionMapping;
@@ -1243,6 +1268,11 @@ function addThreeTowers(){
                   return glass;
                 }
                 const mat = source.clone();
+                const mineralSurface = /limestone|architectural stone|stone cladding|concrete|podium stone/i.test(materialName);
+                if(mineralSurface && !mat.bumpMap && this.stoneBumpTexture){
+                  mat.bumpMap = this.stoneBumpTexture;
+                  mat.bumpScale = /concrete|floor slab/i.test(materialName) ? 0.012 : 0.018;
+                }
                 if(/warm interior wall finish|shadowed interior partition/i.test(materialName)){
                   mat.userData.kartaWarmInterior=true;
                   if(mat.emissive) mat.emissive.set(0x000000);
