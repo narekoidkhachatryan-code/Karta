@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Karta — Лазурный квартал | V12</title>
+<title>Karta — Лазурный квартал | V13</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0}
@@ -165,6 +165,19 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
     window.RoomEnvironment = RoomEnvironment;
     window.GLTFLoader = GLTFLoader;
     window.RGBELoader = RGBELoader;
+    // Optional post-processing: if one add-on cannot load, the base 3D renderer remains available.
+    try {
+      const [{EffectComposer},{RenderPass},{SSAOPass},{OutputPass}] = await Promise.all([
+        import('three/addons/postprocessing/EffectComposer.js'),
+        import('three/addons/postprocessing/RenderPass.js'),
+        import('three/addons/postprocessing/SSAOPass.js'),
+        import('three/addons/postprocessing/OutputPass.js')
+      ]);
+      window.KartaPostFX = {EffectComposer,RenderPass,SSAOPass,OutputPass};
+    } catch (fxError) {
+      window.KartaPostFX = null;
+      console.warn('Karta post-processing unavailable; using the standard renderer:', fxError);
+    }
     window.__kartaThreeStatus = 'ready';
     window.dispatchEvent(new Event('karta-three-ready'));
   } catch (error) {
@@ -574,7 +587,7 @@ function plan(r){
     }
   }
   return `<svg viewBox="0 0 360 236" role="img" aria-label="Иллюстративная меблированная планировка квартиры" style="width:100%;margin-top:12px;background:#f5f3ed;border-radius:12px;border:1px solid #e2e4e3;box-shadow:0 4px 14px rgba(21,32,39,.07)">
-    <defs><pattern id="planGrid" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M12 0H0V12" fill="none" stroke="#e9e7e0" stroke-width=".6"/></pattern></defs>
+    <defs><pattern id="planGrid" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M12 0H0V13" fill="none" stroke="#e9e7e0" stroke-width=".6"/></pattern></defs>
     <rect x="0" y="0" width="360" height="236" fill="url(#planGrid)"/>
     <rect x="10" y="10" width="340" height="216" fill="#fbfaf6" stroke="#28363d" stroke-width="7"/>
     <!-- кухня и санузел -->
@@ -720,7 +733,7 @@ function enterWin(p,t){
 
 
 /* ===== Реалистичный интерьер квартиры в башне ===== */
-let interior={renderer:null,scene:null,camera:null,raf:0,drag:false,lastX:0,lastY:0,yaw:0,pitch:0.14,distance:8.5,target:null,transition:null,pointers:new Map(),pinchGap:0,pmrem:null,ceilingGroup:null,activeMode:'interior',activeView:'wide',building:null,floor:16,totalFloors:22};
+let interior={renderer:null,composer:null,ssaoPass:null,scene:null,camera:null,raf:0,drag:false,lastX:0,lastY:0,yaw:0,pitch:0.14,distance:8.5,target:null,transition:null,pointers:new Map(),pinchGap:0,pmrem:null,ceilingGroup:null,activeMode:'interior',activeView:'wide',building:null,floor:16,totalFloors:22};
 const ivRoot=document.getElementById('interiorView');
 const ivCanvas=document.getElementById('interiorCanvas');
 const towerCanvas=document.getElementById('towerCanvas');
@@ -784,20 +797,27 @@ function addWindowAndCity(scene,room,materials){
  box(room,0,-.045,-3.15,6.5,.12,1.25,mat(0xc3c0b7,.78));
  box(room,0,.58,-3.77,6.25,.045,.05,frame);for(let x=-3.05;x<=3.05;x+=.30)rod(room,[x,.04,-3.77],[x,.58,-3.77],.012,steel,8);
  const outside=new THREE.Group();scene.add(outside);
- const skylineFallbacks=[];const skylineGround=-42;
- const earth=mat(0x89958c,.96);const land=new THREE.Mesh(new THREE.PlaneGeometry(90,85),earth);land.rotation.x=-Math.PI/2;land.position.set(0,skylineGround,-24);outside.add(land);land.receiveShadow=true;
- const water=mat(0x557c8b,.18,.28,{color:0x668d9e,envMapIntensity:1.0});const lake=new THREE.Mesh(new THREE.PlaneGeometry(90,22),water);lake.rotation.x=-Math.PI/2;lake.position.set(0,skylineGround+.06,-20);outside.add(lake);
- const bank=mat(0x8e9b7a,.95);const shore=new THREE.Mesh(new THREE.PlaneGeometry(90,3.2),bank);shore.rotation.x=-Math.PI/2;shore.position.set(0,skylineGround+.09,-8.7);outside.add(shore);
- const towerMaterials=[mat(0xc4c0b6,.82),mat(0xd0cec7,.8),mat(0x9ca9ad,.52,.12),mat(0xb9a993,.78)];
- const windowMats=[mat(0x526d7a,.2,.26,{emissive:0x152a32,emissiveIntensity:.12}),mat(0x7d969c,.23,.22),mat(0x344c5c,.18,.28)];
- const addCityTower=(x,z,w,d,h,idx)=>{const g=new THREE.Group();outside.add(g);skylineFallbacks.push(g);const body=box(g,x,skylineGround+h/2,z,w,h,d,towerMaterials[idx%towerMaterials.length]);body.receiveShadow=true;
-  const floors=Math.floor(h/2.9);for(let f=0;f<floors;f++){const y=skylineGround+1.15+f*2.9;box(g,x,y,z-d/2-.012,w-.10,.045,.025,mat(0x8b9798,.66));for(let xx=x-w/2+.24;xx<x+w/2-.14;xx+=.48){box(g,xx,y+.82,z-d/2-.025,.29,1.48,.022,windowMats[(f+idx)%windowMats.length]);box(g,xx,y+1.58,z-d/2-.018,.30,.055,.035,mat(0xeee9dd,.62));}
-   for(let xx=x-w/2+.35;xx<x+w/2-.22;xx+=.95){box(g,xx,y+.08,z-d/2-.12,.78,.08,.28,mat(0xa6a59e,.6));}}
-  for(let yy=skylineGround+2.9;yy<skylineGround+h;yy+=2.9)box(g,x,yy,z-d/2-.16,w,.055,.34,mat(0xb7b3aa,.72));return g;};
- addCityTower(-13,-17,7,5,31,0);addCityTower(-5,-24,8,6,46,1);addCityTower(5,-23,8.5,6.5,39,2);addCityTower(14,-18,7,5.5,30,3);addCityTower(-1,-33,10,7,52,1);addCityTower(10,-36,9,7,44,0);
- const trunk=mat(0x665342,.96),foliage=[mat(0x526d50,.98),mat(0x6f835f,.98),mat(0x84936c,.98)];
- for(let i=0;i<28;i++){const x=-20+i*1.5,z=-10-(i%4)*1.15;rod(outside,[x,skylineGround+.02,z],[x,skylineGround+1.35,z],.085,trunk,7);for(let j=0;j<5;j++){const a=j*2.399+i;const leaf=new THREE.Mesh(new THREE.IcosahedronGeometry(.42+(j%2)*.08,1),foliage[(i+j)%3]);leaf.position.set(x+Math.cos(a)*.33,skylineGround+1.62+(j%3)*.18,z+Math.sin(a)*.28);leaf.scale.set(1.0,1.3,.9);leaf.castShadow=true;outside.add(leaf);}}
- return {outside,skylineFallbacks};
+ const skylineFallbacks=[];
+ // A real photographic city/waterfront vista sits far beyond the balcony. The local image
+ // prevents the view from reverting to flat grey boxes when external city assets are unavailable.
+ const panoramaGeometry=new THREE.PlaneGeometry(94,47);
+ const panoramaMaterial=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,depthWrite:false,fog:false,toneMapped:false});
+ const panorama=new THREE.Mesh(panoramaGeometry,panoramaMaterial);
+ panorama.position.set(0,-10.3,-65);panorama.renderOrder=-10;outside.add(panorama);
+ const panoramaLoader=new THREE.TextureLoader();
+ panoramaLoader.load('textures/astana_waterfront_panorama.jpg',texture=>{
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.anisotropy=8;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.magFilter=THREE.LinearFilter;
+  panorama.material.map=texture;panorama.material.needsUpdate=true;
+  // Use the same distant daylight as a local reflection fallback if the Poly Haven HDRI CDN is blocked.
+  if(!interior.hdriReady && scene.environment){
+   const envTexture=texture.clone();envTexture.mapping=THREE.EquirectangularReflectionMapping;envTexture.colorSpace=THREE.SRGBColorSpace;envTexture.needsUpdate=true;
+   scene.environment=envTexture;scene.environmentIntensity=.58;
+  }
+ },undefined,error=>console.warn('Waterfront panorama unavailable; procedural sky remains behind the window:',error));
+ return {outside,skylineFallbacks,panorama};
 }
 function makeSkyBackground(){
  const c=document.createElement('canvas');c.width=2048;c.height=1024;
@@ -817,22 +837,22 @@ function makeSkyBackground(){
 function buildInterior(){
  const scene=new THREE.Scene();scene.background=makeSkyBackground();scene.fog=new THREE.Fog(0x9eafb6,48,120);
  scene.add(new THREE.HemisphereLight(0xfff5e9,0x596a76,1.8));
- const sun=new THREE.DirectionalLight(0xffe6ca,3.0);sun.position.set(-5.5,9,5.5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-9;sun.shadow.camera.right=9;sun.shadow.camera.top=9;sun.shadow.camera.bottom=-9;sun.shadow.bias=-.00015;sun.shadow.normalBias=.025;scene.add(sun);
- const fill=new THREE.DirectionalLight(0xd8eaff,1.25);fill.position.set(5,5,-7);scene.add(fill);
+ const sun=new THREE.DirectionalLight(0xffe6ca,2.7);sun.position.set(-5.5,9,5.5);sun.castShadow=true;sun.shadow.mapSize.set(3072,3072);sun.shadow.radius=4;sun.shadow.camera.left=-9;sun.shadow.camera.right=9;sun.shadow.camera.top=9;sun.shadow.camera.bottom=-9;sun.shadow.bias=-.00015;sun.shadow.normalBias=.025;scene.add(sun);
+ const fill=new THREE.DirectionalLight(0xd8eaff,1.05);fill.position.set(5,5,-7);scene.add(fill);
  const room=new THREE.Group();scene.add(room);const ceilingGroup=new THREE.Group();room.add(ceilingGroup);
  const texLoader=new THREE.TextureLoader();
  const pbr=(name,rx=1,ry=1)=>{
-  const load=(suffix,color=false)=>{const t=texLoader.load(`textures/${name}_${suffix}.${suffix==='basecolor'||suffix==='roughness'?'jpg':'png'}`,undefined,undefined,e=>console.warn('Texture load failed',name,suffix,e));t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;if(color)t.colorSpace=THREE.SRGBColorSpace;return t;};
+  const load=(suffix,color=false)=>{const t=texLoader.load(`textures/${name}_${suffix}.${suffix==='basecolor'||suffix==='roughness'?'jpg':'png'}`,undefined,undefined,e=>console.warn('Texture load failed',name,suffix,e));t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=12;if(color)t.colorSpace=THREE.SRGBColorSpace;return t;};
   return {map:load('basecolor',true),normal:load('normal'),height:load('height'),rough:load('roughness')};
  };
  const plasterP=pbr('plaster',2.4,2.4),woodP=pbr('oak',2.2,1.6),tileP=pbr('porcelain',1.2,1.2),fabricP=pbr('blue_fabric',1.7,1.7),rugP=pbr('rug',1.4,1.2),quartzP=pbr('quartz',1.4,1.0);
- const plaster=mat(0xe9e5dd,.94,0,{map:plasterP.map,normalMap:plasterP.normal,roughnessMap:plasterP.rough,bumpMap:plasterP.height,bumpScale:.012});
- const ceiling=mat(0xf4f1eb,.88);const oak=mat(0xb58a61,.67,0,{map:woodP.map,normalMap:woodP.normal,roughnessMap:woodP.rough,bumpMap:woodP.height,bumpScale:.018});
- const oakDark=mat(0x62462f,.58);const tile=mat(0xb8b8b2,.66,0,{map:tileP.map,normalMap:tileP.normal,roughnessMap:tileP.rough,bumpMap:tileP.height,bumpScale:.012});
- const white=mat(0xf5f2eb,.32);const cabinet=mat(0xe9e7e0,.28);const graphite=mat(0x333b40,.33);const blue=mat(0x40596b,.94,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.012});const blueLight=mat(0x91a0a9,.95,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.01});
- const steel=mat(0x9ba8ac,.23,.78);const chrome=mat(0xd2d8d8,.16,.9);const black=mat(0x101619,.19,.3);const gold=mat(0xb58d55,.22,.82);const stone=mat(0xd3d0c8,.27,.03,{map:quartzP.map,normalMap:quartzP.normal,roughnessMap:quartzP.rough,bumpMap:quartzP.height,bumpScale:.006});
- const glass=new THREE.MeshPhysicalMaterial({color:0xd9edf3,roughness:.045,metalness:.04,transparent:true,opacity:.22,transmission:.82,thickness:.025,ior:1.42,side:THREE.DoubleSide,depthWrite:false});
- const rugMat=mat(0xbcb3a4,.98,0,{map:rugP.map,normalMap:rugP.normal,roughnessMap:rugP.rough,bumpMap:rugP.height,bumpScale:.016});const plantGreen=mat(0x55734c,.94);const leather=mat(0x34414a,.72);
+ const plaster=mat(0xe9e5dd,.94,0,{map:plasterP.map,normalMap:plasterP.normal,roughnessMap:plasterP.rough,bumpMap:plasterP.height,bumpScale:.018});
+ const ceiling=mat(0xf4f1eb,.88);const oak=mat(0xb58a61,.67,0,{map:woodP.map,normalMap:woodP.normal,roughnessMap:woodP.rough,bumpMap:woodP.height,bumpScale:.022});
+ const oakDark=mat(0x62462f,.58);const tile=mat(0xb8b8b2,.66,0,{map:tileP.map,normalMap:tileP.normal,roughnessMap:tileP.rough,bumpMap:tileP.height,bumpScale:.016});
+ const white=mat(0xf5f2eb,.24);const cabinet=mat(0xe9e7e0,.24);const graphite=mat(0x333b40,.28);const blue=mat(0x40596b,.94,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.014});const blueLight=mat(0x91a0a9,.95,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.012});
+ const steel=mat(0x9ba8ac,.20,.82);const chrome=mat(0xd2d8d8,.12,.92);const black=mat(0x101619,.19,.3);const gold=mat(0xb58d55,.22,.82);const stone=mat(0xd3d0c8,.27,.03,{map:quartzP.map,normalMap:quartzP.normal,roughnessMap:quartzP.rough,bumpMap:quartzP.height,bumpScale:.008});
+ const glass=new THREE.MeshPhysicalMaterial({color:0xf1f8fb,roughness:.035,metalness:0,transparent:true,opacity:.13,transmission:.94,thickness:.012,ior:1.48,clearcoat:1,clearcoatRoughness:.035,side:THREE.DoubleSide,depthWrite:false});
+ const rugMat=mat(0xbcb3a4,.98,0,{map:rugP.map,normalMap:rugP.normal,roughnessMap:rugP.rough,bumpMap:rugP.height,bumpScale:.019});const plantGreen=mat(0x55734c,.94);const leather=mat(0x34414a,.72);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(6.56,4.62),oak);floor.rotation.x=-Math.PI/2;floor.position.y=-.015;floor.receiveShadow=true;room.add(floor);
  // A real ceiling closes the room in eye-level views; it is hidden only in the top-down plan.
  box(ceilingGroup,0,2.86,0,6.60,.10,4.80,ceiling);
@@ -911,7 +931,8 @@ function buildInterior(){
  // One bedside table, aligned to the bed with no collision at the wall or wardrobe.
  softBox(room,1.15,.35,-1.94,.32,.62,.45,oakDark,.035);softBox(room,1.15,.68,-1.94,.34,.045,.48,oak,.025);cyl(room,1.15,.75,-1.94,.045,.025,gold,20);
  // Wardrobe in the far corner of the bedroom, with recessed panels and metal pulls.
- softBox(room,2.96,1.22,-.98,.48,2.36,.70,graphite,.035);for(const z of [-1.20,-.98,-.76]){box(room,2.705,1.22,z,.018,2.20,.20,mat(0x41494e,.48));rod(room,[2.68,.98,z+.07],[2.68,1.55,z+.07],.010,steel,8);}
+ const wardrobeFallback=new THREE.Group();room.add(wardrobeFallback);
+ softBox(wardrobeFallback,2.96,1.08,-.98,.48,2.08,.70,graphite,.035);for(const z of [-1.20,-.98,-.76]){box(wardrobeFallback,2.705,1.08,z,.018,1.92,.20,mat(0x41494e,.48));rod(wardrobeFallback,[2.68,.90,z+.07],[2.68,1.42,z+.07],.010,steel,8);}
  // Living area: sectional sofa with independent cushions, stitched seams, pillows and feet.
  const sofa=new THREE.Group();sofa.position.set(1.85,0,.98);sofa.rotation.y=0;room.add(sofa);
  softBox(sofa,-.37,.37,0,.82,.40,1.82,leather,.15);softBox(sofa,-.69,.67,0,.22,.60,1.82,leather,.12);softBox(sofa,.02,.68,-.78,.74,.66,.24,leather,.10);softBox(sofa,.02,.68,.78,.74,.66,.24,leather,.10);
@@ -931,15 +952,15 @@ function buildInterior(){
  // Sliding bedroom door is shown parked beside the opening so the room remains accessible.
  box(room,2.45,1.25,-.55,.82,2.45,.045,glass);rod(room,[2.75,1.05,-.52],[2.75,1.65,-.52],.012,chrome);
  // Lighting fixtures, ceiling track and warm practical light sources.
- rod(room,[-1.1,2.72,.65],[2.25,2.72,.65],.018,steel,10);for(const [x,z] of [[-2.2,-.6],[0,.8],[2.1,-.7]]){cyl(room,x,2.78,z,.075,.035,white);const l=new THREE.PointLight(0xffdfb8,15,5.5);l.position.set(x,2.55,z);scene.add(l);}
+ rod(room,[-1.1,2.72,.65],[2.25,2.72,.65],.018,steel,10);for(const [x,z] of [[-2.2,-.6],[0,.8],[2.1,-.7]]){cyl(room,x,2.78,z,.075,.035,white);const l=new THREE.PointLight(0xffdfb8,11,5.8);l.position.set(x,2.55,z);scene.add(l);}
  const pendant=cyl(room,-1.55,2.52,-.56,.018,.40,gold);for(let a=0;a<4;a++){const an=a*Math.PI/2;rod(room,[-1.55,2.34,-.56],[-1.55+Math.cos(an)*.25,2.18,-.56+Math.sin(an)*.25],.012,gold,8);sphere(room,-1.55+Math.cos(an)*.25,2.14,-.56+Math.sin(an)*.25,.07,.09,.07,mat(0xfff1d7,.2,0,{emissive:0xffe2ad,emissiveIntensity:.7}));}
  // Plant, art, books and small decor details.
  cyl(room,.88,.22,2.03,.15,.34,mat(0x86715e,.88),28,.12);for(let i=0;i<12;i++){const a=i*2.399;const leaf=sphere(room,.88+Math.cos(a)*.14,.58+(i%4)*.09,2.03+Math.sin(a)*.14,.045,.27,.055,plantGreen);leaf.rotation.z=Math.cos(a)*.42;leaf.rotation.x=Math.sin(a)*.3;}
  // Wall pictures in the living area and bedroom, physically attached to wall faces.
  box(room,3.205,2.12,1.13,.035,.56,.86,oakDark);box(room,3.18,2.12,1.13,.012,.48,.78,mat(0x788c8d,.62));
  const exterior=addWindowAndCity(scene,room,{frame:steel,glass,white,steel});
- const camera=new THREE.PerspectiveCamera(54,1,.08,180);camera.position.set(.12,1.66,3.25);camera.lookAt(.58,1.06,-.48);
- return {scene,camera,ceilingGroup,exterior,fallbacks:{bed:bedFallback,sofa,kitchen:kitchenFallback,coffee:coffeeFallback,toilet:toiletFallback,washer:washerFallback,vanity:vanityFallback,showerTray:showerTrayFallback,showerHead:showerHeadFallback,fridge:fridgeFallback}};
+ const camera=new THREE.PerspectiveCamera(60,1,.08,220);camera.position.set(.12,1.66,3.25);camera.lookAt(.58,1.06,-.48);
+ return {scene,camera,ceilingGroup,exterior,fallbacks:{bed:bedFallback,sofa,kitchen:kitchenFallback,coffee:coffeeFallback,toilet:toiletFallback,washer:washerFallback,vanity:vanityFallback,showerTray:showerTrayFallback,showerHead:showerHeadFallback,fridge:fridgeFallback,wardrobe:wardrobeFallback}};
 }
 const INTERIOR_VIEWS={
  wide:{position:[.12,1.66,3.25],target:[.58,1.06,-.48]},
@@ -972,7 +993,7 @@ function applyOrbit(){
  const cp=Math.cos(interior.pitch);interior.camera.up.set(0,1,0);interior.camera.position.set(interior.target.x+Math.sin(interior.yaw)*cp*interior.distance,interior.target.y+Math.sin(interior.pitch)*interior.distance,interior.target.z+Math.cos(interior.yaw)*cp*interior.distance);interior.camera.lookAt(interior.target);
 }
 function showInteriorError(message){
- ivCanvas.innerHTML=`<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:linear-gradient(145deg,#172832,#080e14);color:#fff;text-align:center"><div style="max-width:440px"><div style="font-size:38px;margin-bottom:12px">3D</div><b style="font-size:17px">Не удалось открыть 3D-квартиру</b><p style="color:#c3d0d7;font-size:13px;line-height:1.55;margin:10px 0">${String(message||'Неизвестная ошибка').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</p><p style="color:#9baab3;font-size:12px">Проверь интернет, затем перезагрузи страницу. Запускай проект через локальный сервер, не двойным нажатием на index.html.</p><button type="button" onclick="location.reload()" style="padding:11px 16px;border:0;border-radius:10px;background:#d7e8ef;color:#10212a;font-weight:700">Перезагрузить</button></div></div>`;
+ ivCanvas.innerHTML=`<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:linear-gradient(145deg,#172832,#080e14);color:#fff;text-align:center"><div style="max-width:440px"><div style="font-size:38px;margin-bottom:12px">3D</div><b style="font-size:17px">Не удалось открыть 3D-квартиру</b><p style="color:#c3d0d7;font-size:13px;line-height:1.55;margin:10px 0">${String(message||'Неизвестная ошибка').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</p><p style="color:#9baab3;font-size:12px">Проверь интернет и доступность файлов моделей. На Vercel все папки models и textures должны лежать рядом с index.html.</p><button type="button" onclick="location.reload()" style="padding:11px 16px;border:0;border-radius:10px;background:#d7e8ef;color:#10212a;font-weight:700">Перезагрузить</button></div></div>`;
 }
 function loadRealFurniture(built){
  if(interior.realFurnitureStarted)return;
@@ -988,36 +1009,39 @@ function loadRealFurniture(built){
   washer:'https://cdn.mint.gg/owned-artifacts/723cdc717d721543c1c729fa8272d6c703047765a1cb048030b81f3dfc606bda',
   tray:'https://cdn.mint.gg/owned-artifacts/92e84a784d5701a51e4f0cbfc580282e92ad5f11a74613258b754dc43751ef31',
   fridge:'https://cdn.mint.gg/owned-artifacts/95798ff387abc6a0bf6786494bf14a1d734a4b8e1cf3152c21475588120922c8',
+  wardrobe:'https://cdn.mint.gg/owned-artifacts/f800cbc2562e1074002cf6b9417d50d5eea37018c56906f6aefcb0bda2b5fe55',
   shower:'https://cdn.mint.gg/owned-artifacts/5462bb7b44ef6f06a01a0097443b880f09ff2d7a630a47f80013c21949f14f6a',
   tower:'https://cdn.mint.gg/owned-artifacts/7fb990653cda8d88b941cb30e03141b28e8fd1c90cceb10ab01399bfac90972a',
   glassTower:'https://cdn.mint.gg/owned-artifacts/344966f3f7e93949ec04f2784ab0794af65a7be9d2b60511ea62427061bbccae'
  };
- // Normalize around the model's measured bounds, then place its floor contact at y=0 (or custom y).
- const addModel=(gltf,{x,z,scale,rotation=0,rotationX=0,y=0,parent=interior.scene})=>{
-  const model=gltf.scene.clone(true);model.rotation.set(rotationX,rotation,0);model.scale.setScalar(scale);model.updateMatrixWorld(true);
-  const bounds=new THREE.Box3().setFromObject(model);const center=bounds.getCenter(new THREE.Vector3());
+ // Fit each imported model to a physical target envelope after rotation. This avoids
+ // arbitrary multipliers that made furniture too small, stretched, or apparently floating.
+ const addModel=(gltf,{x,z,size,scale,rotation=0,rotationX=0,y=0,parent=interior.scene})=>{
+  const model=gltf.scene.clone(true);model.rotation.set(rotationX,rotation,0);model.updateMatrixWorld(true);
+  let bounds=new THREE.Box3().setFromObject(model);let original=bounds.getSize(new THREE.Vector3());
+  const factor=size?Math.min(size[0]/Math.max(original.x,.001),size[1]/Math.max(original.y,.001),size[2]/Math.max(original.z,.001)):scale;
+  model.scale.setScalar(factor);model.updateMatrixWorld(true);
+  bounds=new THREE.Box3().setFromObject(model);const center=bounds.getCenter(new THREE.Vector3());
   model.position.x+=x-center.x;model.position.z+=z-center.z;model.position.y+=y-bounds.min.y;model.updateMatrixWorld(true);
-  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats){if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.15;m.needsUpdate=true;}}}}});
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats){if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.35;m.needsUpdate=true;}}}}});
   parent.add(model);return model;
  };
  const tryLoad=(key,success)=>loader.load(URLs[key],gltf=>{try{success(gltf);}catch(e){console.warn('Real furniture placement failed:',key,e);}},undefined,e=>console.warn('Real furniture unavailable; local fallback remains:',key,e));
- // Main living/bedroom furniture: detailed meshes with embedded PBR maps.
- tryLoad('sofa',g=>{addModel(g,{x:1.85,z:.98,scale:.92,rotation:Math.PI/2});built.fallbacks.sofa.visible=false;});
- tryLoad('bed',g=>{addModel(g,{x:2.02,z:-1.45,scale:.88,rotation:0});built.fallbacks.bed.visible=false;});
- tryLoad('coffee',g=>{addModel(g,{x:2.65,z:.98,scale:.39,rotation:0});built.fallbacks.coffee.visible=false;});
- tryLoad('kitchen',g=>{addModel(g,{x:-2.86,z:-1.12,scale:.47,rotation:Math.PI/2});addModel(g,{x:-2.86,z:-.30,scale:.47,rotation:Math.PI/2});built.fallbacks.kitchen.visible=false;});
- // Bathroom appliances and sanitary ware are individual textured assets, not primitive boxes.
- tryLoad('toilet',g=>{addModel(g,{x:-1.88,z:.78,scale:.42,rotation:-Math.PI/2});built.fallbacks.toilet.visible=false;});
- tryLoad('vanity',g=>{addModel(g,{x:-1.88,z:1.82,scale:.42,rotation:-Math.PI/2});built.fallbacks.vanity.visible=false;});
- tryLoad('washer',g=>{addModel(g,{x:-2.80,z:1.82,scale:.44,rotation:Math.PI});built.fallbacks.washer.visible=false;});
- tryLoad('tray',g=>{addModel(g,{x:-2.76,z:.77,scale:.42,rotation:0});built.fallbacks.showerTray.visible=false;});
- tryLoad('fridge',g=>{addModel(g,{x:-2.84,z:-1.94,scale:.92,rotation:0});built.fallbacks.fridge.visible=false;});
+ // Each imported asset is measured in its final orientation and fitted to the room's real dimensions.
+ tryLoad('sofa',g=>{addModel(g,{x:1.85,z:.98,size:[.90,.88,1.86],rotation:Math.PI/2});built.fallbacks.sofa.visible=false;});
+ tryLoad('bed',g=>{addModel(g,{x:2.02,z:-1.45,size:[1.42,.96,1.72],rotation:0});built.fallbacks.bed.visible=false;});
+ tryLoad('coffee',g=>{addModel(g,{x:2.65,z:.98,size:[.82,.42,.50],rotation:0});built.fallbacks.coffee.visible=false;});
+ tryLoad('kitchen',g=>{addModel(g,{x:-2.86,z:-1.12,size:[.64,.91,.86],rotation:Math.PI/2});addModel(g,{x:-2.86,z:-.30,size:[.64,.91,.86],rotation:Math.PI/2});built.fallbacks.kitchen.visible=false;});
+ tryLoad('toilet',g=>{addModel(g,{x:-1.88,z:.78,size:[.42,.82,.70],rotation:0});built.fallbacks.toilet.visible=false;});
+ tryLoad('vanity',g=>{addModel(g,{x:-1.88,z:1.82,size:[.72,.88,.60],rotation:Math.PI});built.fallbacks.vanity.visible=false;});
+ tryLoad('washer',g=>{addModel(g,{x:-2.80,z:1.82,size:[.62,.86,.62],rotation:Math.PI});built.fallbacks.washer.visible=false;});
+ tryLoad('tray',g=>{addModel(g,{x:-2.76,z:.77,size:[.82,.12,.82],rotation:0});built.fallbacks.showerTray.visible=false;});
+ tryLoad('fridge',g=>{addModel(g,{x:-2.84,z:-1.94,size:[.76,1.78,.82],rotation:0});built.fallbacks.fridge.visible=false;});
+ tryLoad('wardrobe',g=>{addModel(g,{x:3.00,z:-1.50,size:[.56,2.00,1.20],rotation:Math.PI/2});built.fallbacks.wardrobe.visible=false;});
+
  // The chrome shower arm/head stays as a measured in-room fixture; it is not substituted with an uncertain-axis proxy.
- // Replace two distant blockout towers with textured, 19k-triangle architectural GLBs.
- if(built.exterior?.outside){
-  tryLoad('tower',g=>{addModel(g,{x:-13,z:-17,scale:16.3,y:-42,rotation:0,parent:built.exterior.outside});if(built.exterior.skylineFallbacks[0])built.exterior.skylineFallbacks[0].visible=false;});
-  tryLoad('glassTower',g=>{addModel(g,{x:5,z:-23,scale:19.5,y:-42,rotation:0,parent:built.exterior.outside});if(built.exterior.skylineFallbacks[2])built.exterior.skylineFallbacks[2].visible=false;});
- }
+ // Distant city is rendered as a photographic panorama behind the physically modelled window.
+ // Do not add small procedural box towers in front of it: they looked like a toy city.
 }
 
 function openInterior(t,p){
@@ -1042,21 +1066,34 @@ function openInterior(t,p){
    interior.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance',stencil:false,depth:true});
    interior.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.85));
    interior.renderer.shadowMap.enabled=true;interior.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-   interior.renderer.outputColorSpace=THREE.SRGBColorSpace;interior.renderer.toneMapping=THREE.ACESFilmicToneMapping;interior.renderer.toneMappingExposure=1.06;
+   interior.renderer.outputColorSpace=THREE.SRGBColorSpace;interior.renderer.toneMapping=THREE.ACESFilmicToneMapping;interior.renderer.toneMappingExposure=1.12;
    interior.renderer.physicallyCorrectLights=true;
    ivCanvas.appendChild(interior.renderer.domElement);
    interior.pmrem=new THREE.PMREMGenerator(interior.renderer);
    interior.pmrem.compileEquirectangularShader();
    // Reliable local studio reflections are applied first; a real Poly Haven HDRI then replaces them asynchronously.
-   interior.scene.environment=interior.pmrem.fromScene(new window.RoomEnvironment(),.04).texture;interior.scene.environmentIntensity=.76;
+   interior.scene.environment=interior.pmrem.fromScene(new window.RoomEnvironment(),.04).texture;interior.scene.environmentIntensity=.92;
    if(!interior.hdriStarted){
     interior.hdriStarted=true;
     new window.RGBELoader().load('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/poly_haven_studio_1k.hdr',hdr=>{
-     try{hdr.mapping=THREE.EquirectangularReflectionMapping;const env=interior.pmrem.fromEquirectangular(hdr).texture;interior.scene.environment=env;interior.scene.environmentIntensity=.82;hdr.dispose();}
+     try{hdr.mapping=THREE.EquirectangularReflectionMapping;const env=interior.pmrem.fromEquirectangular(hdr).texture;interior.scene.environment=env;interior.scene.environmentIntensity=1.02;interior.hdriReady=true;hdr.dispose();}
      catch(e){console.warn('Poly Haven HDRI processing failed; RoomEnvironment remains active:',e);}
     },undefined,e=>console.warn('Poly Haven HDRI unavailable; RoomEnvironment remains active:',e));
    }
-   const maxAniso=interior.renderer.capabilities.getMaxAnisotropy();interior.scene.traverse(o=>{if(o.isMesh&&o.material){for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const k of ['map','normalMap','roughnessMap','bumpMap'])if(m[k])m[k].anisotropy=Math.min(8,maxAniso);}});
+   const maxAniso=interior.renderer.capabilities.getMaxAnisotropy();interior.scene.traverse(o=>{if(o.isMesh&&o.material){for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const k of ['map','normalMap','roughnessMap','bumpMap'])if(m[k])m[k].anisotropy=Math.min(12,maxAniso);}});
+   // Screen-space ambient occlusion adds soft contact shading at wall/floor and furniture joints.
+   // It is optional and disabled automatically if the device or CDN cannot create the pass.
+   if(window.KartaPostFX){
+    try{
+     const {EffectComposer,RenderPass,SSAOPass,OutputPass}=window.KartaPostFX;
+     interior.composer=new EffectComposer(interior.renderer);
+     interior.composer.addPass(new RenderPass(interior.scene,interior.camera));
+     interior.ssaoPass=new SSAOPass(interior.scene,interior.camera,Math.max(1,ivCanvas.clientWidth),Math.max(1,ivCanvas.clientHeight));
+     interior.ssaoPass.kernelRadius=10;interior.ssaoPass.minDistance=.004;interior.ssaoPass.maxDistance=.16;
+     interior.composer.addPass(interior.ssaoPass);
+     interior.composer.addPass(new OutputPass());
+    }catch(fxBuildError){console.warn('SSAO setup skipped; standard lighting remains active:',fxBuildError);interior.composer=null;interior.ssaoPass=null;}
+   }
    const el=interior.renderer.domElement;
    el.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(interior.raf);showInteriorError('Браузер потерял WebGL-контекст (не хватило видеопамяти или графический драйвер сбросил сцену). Закрой другие тяжёлые вкладки и перезагрузи страницу.');},{once:true});
    const syncPointer=e=>{interior.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(interior.pointers.size===2){const a=[...interior.pointers.values()];interior.pinchGap=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}};
@@ -1073,13 +1110,13 @@ function openInterior(t,p){
     if(interior.activeMode==='tower'){if(towerViewer.renderer){applyTowerOrbit();towerViewer.renderer.render(towerViewer.scene,towerViewer.camera);}return;}
     if(interior.transition){const tr=interior.transition;const u=THREE.MathUtils.clamp((performance.now()-tr.started)/tr.duration,0,1);const e=u*u*(3-2*u);interior.camera.position.copy(tr.fromPos).lerp(tr.toPos,e);interior.target.copy(tr.fromTarget).lerp(tr.toTarget,e);interior.camera.lookAt(interior.target);if(u>=1){interior.transition=null;const sp=cameraSpherical(tr.toPos.toArray(),tr.toTarget.toArray());interior.yaw=sp.yaw;interior.pitch=sp.pitch;interior.distance=sp.distance;}}
     else applyOrbit();
-    interior.renderer.render(interior.scene,interior.camera);
+    if(interior.composer){try{interior.composer.render();}catch(fxRenderError){console.warn('SSAO render failed; falling back to direct rendering:',fxRenderError);interior.composer=null;interior.renderer.render(interior.scene,interior.camera);}}else interior.renderer.render(interior.scene,interior.camera);
    }catch(error){cancelAnimationFrame(interior.raf);console.error('Apartment frame failed:',error);showInteriorError(error?.message||String(error));}
   };
   draw();
  } catch(error) { console.error('Apartment render failed:',error);showInteriorError(error?.message||String(error)); }
 }
-function resizeInterior(){if(!interior.renderer)return;const w=Math.max(1,ivCanvas.clientWidth),h=Math.max(1,ivCanvas.clientHeight),aspect=w/h;interior.camera.aspect=aspect;if(interior.activeView==='plan'){interior.camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(8.35/(2*Math.max(4,interior.distance)*aspect)));interior.camera.up.set(0,0,-1);interior.camera.position.set(interior.target?.x||0,interior.distance,.001);interior.camera.lookAt(interior.target||new THREE.Vector3(0,0,0));}else interior.camera.fov=aspect<.82?66:52;interior.camera.updateProjectionMatrix();interior.renderer.setSize(w,h,false);}
+function resizeInterior(){if(!interior.renderer)return;const w=Math.max(1,ivCanvas.clientWidth),h=Math.max(1,ivCanvas.clientHeight),aspect=w/h;interior.camera.aspect=aspect;if(interior.activeView==='plan'){interior.camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(8.35/(2*Math.max(4,interior.distance)*aspect)));interior.camera.up.set(0,0,-1);interior.camera.position.set(interior.target?.x||0,interior.distance,.001);interior.camera.lookAt(interior.target||new THREE.Vector3(0,0,0));}else interior.camera.fov=aspect<.82?68:58;interior.camera.updateProjectionMatrix();interior.renderer.setSize(w,h,false);if(interior.composer)interior.composer.setSize(w,h);}
 const towerViewer={renderer:null,scene:null,camera:null,model:null,marker:null,edges:null,url:null,loadingUrl:null,target:null,yaw:.72,pitch:.16,distance:15,drag:false,lastX:0,lastY:0};
 function resizeTower(){if(!towerViewer.renderer)return;const w=Math.max(1,towerCanvas.clientWidth),h=Math.max(1,towerCanvas.clientHeight);towerViewer.camera.aspect=w/h;towerViewer.camera.fov=w/h<.82?43:36;towerViewer.camera.updateProjectionMatrix();towerViewer.renderer.setSize(w,h,false);}
 function applyTowerOrbit(){if(!towerViewer.camera||!towerViewer.target)return;const cp=Math.cos(towerViewer.pitch);towerViewer.camera.position.set(towerViewer.target.x+Math.sin(towerViewer.yaw)*cp*towerViewer.distance,towerViewer.target.y+Math.sin(towerViewer.pitch)*towerViewer.distance,towerViewer.target.z+Math.cos(towerViewer.yaw)*cp*towerViewer.distance);towerViewer.camera.lookAt(towerViewer.target);}
