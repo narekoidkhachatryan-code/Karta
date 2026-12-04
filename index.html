@@ -335,6 +335,49 @@ const map=new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 
+// All static assets are served from the Vercel project root. This avoids
+// relative-URL failures when the app is opened from a nested route or preview URL.
+function kartaAssetURL(path){
+  const clean=String(path||'').replace(/^\/+/, '');
+  return new URL('/'+clean, window.location.origin).href;
+}
+
+// OpenFreeMap's Liberty style references a few optional POI sprite names that
+// are not present in every sprite revision. Supply light fallback glyphs so
+// MapLibre does not emit repeated styleimagemissing errors. These icons are
+// decorative only and do not affect the 3D tower layer.
+const kartaMissingSpriteIds=new Set();
+map.on('styleimagemissing',event=>{
+  const id=event?.id;
+  if(!id || kartaMissingSpriteIds.has(id) || map.hasImage(id)) return;
+  kartaMissingSpriteIds.add(id);
+  try{
+    const canvas=document.createElement('canvas');canvas.width=48;canvas.height=48;
+    const ctx=canvas.getContext('2d');if(!ctx)return;
+    ctx.clearRect(0,0,48,48);
+    ctx.strokeStyle='#59666d';ctx.fillStyle='#e8eef0';ctx.lineWidth=2.8;
+    ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.arc(24,24,17,0,Math.PI*2);ctx.fill();ctx.stroke();
+    const line=(pts)=>{ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();};
+    if(id==='athletics'){
+      ctx.beginPath();ctx.arc(24,24,8,0,Math.PI*2);ctx.stroke();line([[17,18],[21,23],[19,31]]);line([[31,17],[27,23],[30,30]]);
+    }else if(id==='recycling'){
+      line([[20,13],[27,13],[31,20]]);line([[31,20],[27,18],[29,24]]);line([[32,28],[28,34],[20,34]]);line([[20,34],[22,29],[16,31]]);line([[16,27],[13,21],[17,15]]);line([[17,15],[18,21],[22,18]]);
+    }else if(id==='bicycle_parking'){
+      ctx.beginPath();ctx.arc(15,29,6,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(33,29,6,0,Math.PI*2);ctx.stroke();line([[15,29],[21,19],[27,29],[15,29],[24,29],[33,29],[27,18],[31,18]]);
+    }else if(id==='water_park'){
+      line([[12,20],[18,17],[24,20],[30,17],[36,20]]);line([[12,27],[18,24],[24,27],[30,24],[36,27]]);line([[12,34],[18,31],[24,34],[30,31],[36,34]]);
+    }else if(id==='ferry_terminal'){
+      line([[13,27],[35,27],[31,33],[18,33],[13,27]]);line([[20,27],[20,17],[29,17],[29,27]]);line([[24,17],[24,13]]);
+    }else if(id==='theme_park'){
+      const cx=24,cy=24,r1=12,r2=5;ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?r2:r1,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.closePath();ctx.fillStyle='#59666d';ctx.fill();
+    }else{
+      ctx.beginPath();ctx.arc(24,24,5,0,Math.PI*2);ctx.fillStyle='#59666d';ctx.fill();
+    }
+    map.addImage(id,canvas,{pixelRatio:2});
+  }catch(error){console.debug('Optional map sprite fallback skipped:',id,error);}
+});
+
 let selId='',show={free:1,res:1,sold:1},statusVisible=false,WIN={on:false},isNight=false;
 let visualLayer = null;
 let visualMode = 'ultra';
@@ -1338,7 +1381,7 @@ async function ensureTowerRenderer(){
  })().catch(error=>{towerViewer.initPromise=null;if(towerViewer.renderer){try{towerViewer.renderer.dispose();}catch(_){}towerViewer.renderer=null;}throw error;});
  return towerViewer.initPromise;
 }
-async function loadTowerModel(){await ensureTowerRenderer();const item=interior.building;const url=item?.model||'models/lazurny-5a.glb';interior.totalFloors=item?.fl||22;if(towerViewer.model&&towerViewer.url===url){updateTowerFloorMarker();return;}if(towerViewer.loadingUrl===url)return;towerViewer.loadingUrl=url;towerLoading.style.display='block';towerLoading.textContent='Загружается выбранный корпус…';if(towerViewer.model){towerViewer.scene.remove(towerViewer.model);towerViewer.model=null;}if(towerViewer.marker){towerViewer.scene.remove(towerViewer.marker);towerViewer.marker=null;}if(towerViewer.edges){towerViewer.scene.remove(towerViewer.edges);towerViewer.edges=null;}const loader=new window.GLTFLoader();loader.load(url,gltf=>{if(towerViewer.loadingUrl!==url)return;towerViewer.loadingUrl=null;const model=gltf.scene;polishViewerFacade(model);model.updateMatrixWorld(true);const originalBounds=new THREE.Box3().setFromObject(model);const originalSize=originalBounds.getSize(new THREE.Vector3());const originalCenter=originalBounds.getCenter(new THREE.Vector3());const scale=9.5/Math.max(.001,originalSize.y);model.scale.setScalar(scale);model.position.set(-originalCenter.x*scale,-originalBounds.min.y*scale,-originalCenter.z*scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.0;}});}}});model.updateMatrixWorld(true);towerViewer.model=model;towerViewer.url=url;towerViewer.scene.add(model);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());towerViewer.target.set(center.x,size.y*.51,center.z);towerViewer.distance=Math.max(size.y/(2*Math.tan(THREE.MathUtils.degToRad(towerViewer.camera.fov*.5))*0.88),Math.max(size.x,size.z)*2.3+4);towerViewer.pitch=.13;towerViewer.yaw=.75;updateTowerFloorMarker();applyTowerOrbit();towerLoading.style.display='none';},undefined,error=>{if(towerViewer.loadingUrl===url){towerViewer.loadingUrl=null;towerLoading.style.display='block';towerLoading.textContent='Не удалось загрузить модель корпуса. Проверьте, что папка models находится рядом с index.html.';console.error('Tower GLB load failed',error);}});}
+async function loadTowerModel(){await ensureTowerRenderer();const item=interior.building;const url=kartaAssetURL(item?.model||'models/lazurny-5a.glb');interior.totalFloors=item?.fl||22;if(towerViewer.model&&towerViewer.url===url){updateTowerFloorMarker();return;}if(towerViewer.loadingUrl===url)return;towerViewer.loadingUrl=url;towerLoading.style.display='block';towerLoading.textContent='Загружается выбранный корпус…';if(towerViewer.model){towerViewer.scene.remove(towerViewer.model);towerViewer.model=null;}if(towerViewer.marker){towerViewer.scene.remove(towerViewer.marker);towerViewer.marker=null;}if(towerViewer.edges){towerViewer.scene.remove(towerViewer.edges);towerViewer.edges=null;}const loader=new window.GLTFLoader();loader.load(url,gltf=>{if(towerViewer.loadingUrl!==url)return;towerViewer.loadingUrl=null;const model=gltf.scene;polishViewerFacade(model);model.updateMatrixWorld(true);const originalBounds=new THREE.Box3().setFromObject(model);const originalSize=originalBounds.getSize(new THREE.Vector3());const originalCenter=originalBounds.getCenter(new THREE.Vector3());const scale=9.5/Math.max(.001,originalSize.y);model.scale.setScalar(scale);model.position.set(-originalCenter.x*scale,-originalBounds.min.y*scale,-originalCenter.z*scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.0;}});}}});model.updateMatrixWorld(true);towerViewer.model=model;towerViewer.url=url;towerViewer.scene.add(model);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());towerViewer.target.set(center.x,size.y*.51,center.z);towerViewer.distance=Math.max(size.y/(2*Math.tan(THREE.MathUtils.degToRad(towerViewer.camera.fov*.5))*0.88),Math.max(size.x,size.z)*2.3+4);towerViewer.pitch=.13;towerViewer.yaw=.75;updateTowerFloorMarker();applyTowerOrbit();towerLoading.style.display='none';},undefined,error=>{if(towerViewer.loadingUrl===url){towerViewer.loadingUrl=null;towerLoading.style.display='block';towerLoading.textContent='Не удалось загрузить GLB корпуса. Проверьте Network: '+url;towerLoading.title=error?.message||String(error);console.error('KARTA_TOWER_VIEWER_GLB_FAILED',{url,error},error);}});}
 function showTowerView(){interior.activeMode='tower';ivCanvas.style.display='none';towerCanvas.style.display='block';ivTitle.textContent='Башня · исходная 3D-модель корпуса';ivHelp.textContent='Перетащите, чтобы вращать башню · колесо или два пальца — приблизить · световой пояс — выбранный этаж';loadTowerModel().catch(e=>{console.error('Tower WebGPU initialization failed:',e);towerLoading.style.display='block';towerLoading.textContent='Не удалось запустить 3D-башню: '+(e?.message||String(e));});document.querySelectorAll('.iv-actions button').forEach(b=>b.classList.toggle('active',b.dataset.view==='tower'));}
 function showInteriorViews(){interior.activeMode='interior';towerCanvas.style.display='none';ivCanvas.style.display='block';ivTitle.textContent='Квартира · детализированный 3D-интерьер';ivHelp.textContent='Зажмите и двигайте, чтобы осмотреть квартиру · колесо — приблизить · кнопки — ракурсы';resizeInterior();}
 document.querySelectorAll('.iv-actions button').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(b.dataset.view==='tower'){showTowerView();return;}showInteriorViews();setInteriorView(b.dataset.view,false);}));
@@ -1765,7 +1808,7 @@ const MODEL_URLS = TW.map(t => t.model);
 
 // Состояние загрузки считается по корпусам, а не по уникальным GLB-файлам:
 // повторно используемая модель тоже должна быть учтена для каждого здания.
-const modelLoadState = { total: TW.length, loaded: 0, failed: 0 };
+const modelLoadState = { total: TW.length, loaded: 0, failed: 0, errors: [] };
 function updateModelStatus(){
   const root = document.getElementById('modelStatus');
   const label = document.getElementById('modelStatusText');
@@ -1780,8 +1823,10 @@ function updateModelStatus(){
     label.textContent = `3D-модели: ${modelLoadState.loaded}/${modelLoadState.total}`;
   }else if(modelLoadState.failed){
     label.textContent = `Загружено ${modelLoadState.loaded}, ошибок ${modelLoadState.failed}`;
+    root.title = modelLoadState.errors.map(x => `${x.address}: ${x.url} — ${x.message}`).join('\n');
   }else{
     label.textContent = `Все корпуса загружены: ${modelLoadState.loaded}/${modelLoadState.total}`;
+    root.title = 'Все GLB-модели корпусов загружены успешно';
   }
 }
 updateModelStatus();
@@ -1996,7 +2041,7 @@ function addThreeTowers(){
         return districtModelCache.get(url);
       };
       TW.forEach((t, i) => {
-        const url = MODEL_URLS[i % MODEL_URLS.length];
+        const url = kartaAssetURL(t.model || MODEL_URLS[i] || 'models/lazurny-5a.glb');
 
         // Корпуса комплекса загружаются из четырёх отдельных
         // детализированных GLB-моделей. Фасады не дублируются процедурно.
@@ -2160,8 +2205,10 @@ function addThreeTowers(){
 
         }).catch(err => {
           modelLoadState.failed++;
+          const detail = err?.message || err?.target?.statusText || String(err || 'неизвестная ошибка');
+          modelLoadState.errors.push({address:t.address,url,message:detail});
           updateModelStatus();
-          console.warn('Не удалось загрузить модель корпуса ' + t.address + ': ' + url, err);
+          console.error('KARTA_GLB_LOAD_FAILED', {building:t.address,url,status:err?.target?.status||null,error:detail}, err);
         });
       });
     },
