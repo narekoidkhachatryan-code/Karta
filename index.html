@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Karta — Лазурный квартал | V13</title>
+<title>Karta — Лазурный квартал | V15</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0}
@@ -123,7 +123,7 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 </style></head><body>
 <div id="map"></div><div id="tint"></div><div id="wi"></div><div id="wf" aria-hidden="true"><div class="room-ceiling"></div><div class="room-left"></div><div class="room-right"></div><div class="room-window"><div class="room-mullion m1"></div><div class="room-mullion m2"></div><div class="room-transom"></div></div><div class="room-curtain left"></div><div class="room-curtain right"></div><div class="room-sill"></div><div class="room-floor"></div><div class="room-light l1"></div><div class="room-light l2"></div><div class="room-vignette"></div></div>
 <div id="interiorView" aria-hidden="true">
-  <div class="iv-head"><div><b id="ivTitle">Квартира · детализированный 3D-интерьер</b><small id="ivMeta">ЖК «Лазурный квартал» · 30 м² · кухня-гостиная, спальня и санузел</small></div><div class="iv-head-right"><span id="ivFloorTag">Башня · этаж 16</span><button id="ivClose" type="button">Закрыть ✕</button></div></div>
+  <div class="iv-head"><div><b id="ivTitle">Квартира · детализированный 3D-интерьер</b><small id="ivMeta">ЖК «Лазурный квартал» · 30 м² · кухня-гостиная, спальня и санузел</small></div><div class="iv-head-right"><span id="ivRendererTag">3D · подготовка</span><span id="ivFloorTag">Башня · этаж 16</span><button id="ivClose" type="button">Закрыть ✕</button></div></div>
   <div id="interiorCanvas"></div>
   <div id="towerCanvas"><div id="towerLoading">Загрузка 3D-модели корпуса…</div></div>
   <div class="iv-help" id="ivHelp">Зажмите и двигайте, чтобы осмотреть квартиру · колесо — приблизить · кнопки — ракурсы</div>
@@ -136,7 +136,7 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
     <summary>Настройки карты ▾</summary>
     <div class="bxrow"><button id="m1" class="on">Схема</button><button id="m2">Спутник</button></div>
     <div class="bxrow"><button id="cityContextToggle" class="on" aria-pressed="true" type="button">3D-город: вкл</button><div class="mut" id="cityContextHint">Объёмная застройка вокруг ЖК</div></div>
-    <div class="bxrow quality-bx"><div class="mut">Качество 3D</div><button id="visualModeToggle" aria-pressed="false" title="Переключить режим визуализации">Обычная графика</button><div id="visualModeHint">Базовый режим визуализации</div></div>
+    <div class="bxrow quality-bx"><div class="mut">Качество 3D</div><button id="visualModeToggle" aria-pressed="false" title="Переключить режим визуализации">Обычная графика</button><div id="visualModeHint">PBR · отражения · контактные тени</div></div>
     <div class="bxrow"><div class="mut" id="tl">День</div><input id="tm" type="range" min="0" max="100" value="50" aria-label="Время суток"></div>
   </details>
   <div class="bx" id="modelStatus" role="status" aria-live="polite"><span class="dot"></span><span id="modelStatusText">3D-модели: ожидание</span><span class="track"><span id="modelStatusBar"></span></span></div>
@@ -146,37 +146,40 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "https://unpkg.com/three@0.187.0/src/Three.WebGPU.js",
+    "three/webgpu": "https://unpkg.com/three@0.187.0/src/Three.WebGPU.js",
+    "three/tsl": "https://unpkg.com/three@0.187.0/src/Three.TSL.js",
+    "three/webgl-renderer": "https://unpkg.com/three@0.187.0/src/renderers/WebGLRenderer.js",
+    "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
   }
 }
 </script>
 <script type="module">
 (async()=>{
   try {
-    const THREE = await import('three');
+    const [THREE, {WebGLRenderer}] = await Promise.all([import('three'), import('three/webgl-renderer')]);
     const [{GLTFLoader},{RoundedBoxGeometry},{RoomEnvironment},{RGBELoader}] = await Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/geometries/RoundedBoxGeometry.js'),
       import('three/addons/environments/RoomEnvironment.js'),
       import('three/addons/loaders/RGBELoader.js')
     ]);
-    window.THREE = Object.assign({}, THREE, { RoundedBoxGeometry });
+    window.THREE = Object.assign({}, THREE, { RoundedBoxGeometry, WebGLRenderer });
     window.RoomEnvironment = RoomEnvironment;
     window.GLTFLoader = GLTFLoader;
     window.RGBELoader = RGBELoader;
-    // Optional post-processing: if one add-on cannot load, the base 3D renderer remains available.
+    // TSL/GTAO is optional: if its addon fails, the scene still renders without AO.
     try {
-      const [{EffectComposer},{RenderPass},{SSAOPass},{OutputPass}] = await Promise.all([
-        import('three/addons/postprocessing/EffectComposer.js'),
-        import('three/addons/postprocessing/RenderPass.js'),
-        import('three/addons/postprocessing/SSAOPass.js'),
-        import('three/addons/postprocessing/OutputPass.js')
+      const [TSL, GTAO] = await Promise.all([
+        import('three/tsl'),
+        import('three/addons/tsl/display/GTAONode.js')
       ]);
-      window.KartaPostFX = {EffectComposer,RenderPass,SSAOPass,OutputPass};
-    } catch (fxError) {
-      window.KartaPostFX = null;
-      console.warn('Karta post-processing unavailable; using the standard renderer:', fxError);
+      window.KartaTSL = TSL;
+      window.KartaGTAO = GTAO.ao;
+    } catch (postError) {
+      window.KartaTSL = null;
+      window.KartaGTAO = null;
+      console.warn('Karta TSL/GTAO unavailable; using the native renderer without AO:', postError);
     }
     window.__kartaThreeStatus = 'ready';
     window.dispatchEvent(new Event('karta-three-ready'));
@@ -334,8 +337,8 @@ map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-r
 
 let selId='',show={free:1,res:1,sold:1},statusVisible=false,WIN={on:false},isNight=false;
 let visualLayer = null;
-let visualMode = 'normal';
-try { visualMode = localStorage.getItem('karta-visual-mode') === 'ultra' ? 'ultra' : 'normal'; } catch (_) {}
+let visualMode = 'ultra';
+try { visualMode = localStorage.getItem('karta-visual-mode') === 'normal' ? 'normal' : 'ultra'; } catch (_) {}
 
 function getColorExpr(){
   // ночью свободные квартиры светятся ярче
@@ -733,7 +736,7 @@ function enterWin(p,t){
 
 
 /* ===== Реалистичный интерьер квартиры в башне ===== */
-let interior={renderer:null,composer:null,ssaoPass:null,scene:null,camera:null,raf:0,drag:false,lastX:0,lastY:0,yaw:0,pitch:0.14,distance:8.5,target:null,transition:null,pointers:new Map(),pinchGap:0,pmrem:null,ceilingGroup:null,activeMode:'interior',activeView:'wide',building:null,floor:16,totalFloors:22};
+let interior={renderer:null,composer:null,ssaoPass:null,pipeline:null,aoPass:null,scene:null,camera:null,initPromise:null,backendName:'',raf:0,drag:false,lastX:0,lastY:0,yaw:0,pitch:0.14,distance:8.5,target:null,transition:null,pointers:new Map(),pinchGap:0,pmrem:null,ceilingGroup:null,cameraBlockers:[],activeMode:'interior',activeView:'wide',building:null,floor:16,totalFloors:22};
 const ivRoot=document.getElementById('interiorView');
 const ivCanvas=document.getElementById('interiorCanvas');
 const towerCanvas=document.getElementById('towerCanvas');
@@ -743,6 +746,7 @@ const ivMeta=document.getElementById('ivMeta');
 const ivTitle=document.getElementById('ivTitle');
 const ivHelp=document.getElementById('ivHelp');
 const ivFloorTag=document.getElementById('ivFloorTag');
+const ivRendererTag=document.getElementById('ivRendererTag');
 function mat(color,rough=.72,metal=0,extra={}){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal,...extra});}
 function box(parent,x,y,z,w,h,d,m){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
 function softBox(parent,x,y,z,w,h,d,m,r=.06){const g=new THREE.RoundedBoxGeometry(w,h,d,5,Math.min(r,Math.min(w,h,d)*.22));const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
@@ -812,7 +816,7 @@ function addWindowAndCity(scene,room,materials){
   texture.magFilter=THREE.LinearFilter;
   panorama.material.map=texture;panorama.material.needsUpdate=true;
   // Use the same distant daylight as a local reflection fallback if the Poly Haven HDRI CDN is blocked.
-  if(!interior.hdriReady && scene.environment){
+  if(!interior.hdriReady && scene.environment && interior.pmrem){
    const envTexture=texture.clone();envTexture.mapping=THREE.EquirectangularReflectionMapping;envTexture.colorSpace=THREE.SRGBColorSpace;envTexture.needsUpdate=true;
    scene.environment=envTexture;scene.environmentIntensity=.58;
   }
@@ -836,9 +840,9 @@ function makeSkyBackground(){
 }
 function buildInterior(){
  const scene=new THREE.Scene();scene.background=makeSkyBackground();scene.fog=new THREE.Fog(0x9eafb6,48,120);
- scene.add(new THREE.HemisphereLight(0xfff5e9,0x596a76,1.8));
- const sun=new THREE.DirectionalLight(0xffe6ca,2.7);sun.position.set(-5.5,9,5.5);sun.castShadow=true;sun.shadow.mapSize.set(3072,3072);sun.shadow.radius=4;sun.shadow.camera.left=-9;sun.shadow.camera.right=9;sun.shadow.camera.top=9;sun.shadow.camera.bottom=-9;sun.shadow.bias=-.00015;sun.shadow.normalBias=.025;scene.add(sun);
- const fill=new THREE.DirectionalLight(0xd8eaff,1.05);fill.position.set(5,5,-7);scene.add(fill);
+ scene.add(new THREE.HemisphereLight(0xfff5e9,0x596a76,1.35));
+ const sun=new THREE.DirectionalLight(0xffe6ca,2.35);sun.position.set(-5.5,9,5.5);sun.castShadow=true;sun.shadow.mapSize.set((window.innerWidth<760?1536:2560),(window.innerWidth<760?1536:2560));sun.shadow.radius=4;sun.shadow.camera.left=-9;sun.shadow.camera.right=9;sun.shadow.camera.top=9;sun.shadow.camera.bottom=-9;sun.shadow.bias=-.00015;sun.shadow.normalBias=.025;scene.add(sun);
+ const fill=new THREE.DirectionalLight(0xd8eaff,.72);fill.position.set(5,5,-7);scene.add(fill);
  const room=new THREE.Group();scene.add(room);const ceilingGroup=new THREE.Group();room.add(ceilingGroup);
  const texLoader=new THREE.TextureLoader();
  const pbr=(name,rx=1,ry=1)=>{
@@ -846,20 +850,21 @@ function buildInterior(){
   return {map:load('basecolor',true),normal:load('normal'),height:load('height'),rough:load('roughness')};
  };
  const plasterP=pbr('plaster',2.4,2.4),woodP=pbr('oak',2.2,1.6),tileP=pbr('porcelain',1.2,1.2),fabricP=pbr('blue_fabric',1.7,1.7),rugP=pbr('rug',1.4,1.2),quartzP=pbr('quartz',1.4,1.0);
- const plaster=mat(0xe9e5dd,.94,0,{map:plasterP.map,normalMap:plasterP.normal,roughnessMap:plasterP.rough,bumpMap:plasterP.height,bumpScale:.018});
- const ceiling=mat(0xf4f1eb,.88);const oak=mat(0xb58a61,.67,0,{map:woodP.map,normalMap:woodP.normal,roughnessMap:woodP.rough,bumpMap:woodP.height,bumpScale:.022});
- const oakDark=mat(0x62462f,.58);const tile=mat(0xb8b8b2,.66,0,{map:tileP.map,normalMap:tileP.normal,roughnessMap:tileP.rough,bumpMap:tileP.height,bumpScale:.016});
- const white=mat(0xf5f2eb,.24);const cabinet=mat(0xe9e7e0,.24);const graphite=mat(0x333b40,.28);const blue=mat(0x40596b,.94,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.014});const blueLight=mat(0x91a0a9,.95,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.012});
- const steel=mat(0x9ba8ac,.20,.82);const chrome=mat(0xd2d8d8,.12,.92);const black=mat(0x101619,.19,.3);const gold=mat(0xb58d55,.22,.82);const stone=mat(0xd3d0c8,.27,.03,{map:quartzP.map,normalMap:quartzP.normal,roughnessMap:quartzP.rough,bumpMap:quartzP.height,bumpScale:.008});
- const glass=new THREE.MeshPhysicalMaterial({color:0xf1f8fb,roughness:.035,metalness:0,transparent:true,opacity:.13,transmission:.94,thickness:.012,ior:1.48,clearcoat:1,clearcoatRoughness:.035,side:THREE.DoubleSide,depthWrite:false});
+ const plaster=mat(0xe9e5dd,.90,0,{map:plasterP.map,normalMap:plasterP.normal,roughnessMap:plasterP.rough,bumpMap:plasterP.height,bumpScale:.012});
+ const ceiling=mat(0xf4f1eb,.91);const oak=mat(0xb58a61,.58,0,{map:woodP.map,normalMap:woodP.normal,roughnessMap:woodP.rough,bumpMap:woodP.height,bumpScale:.014});
+ const oakDark=mat(0x62462f,.58);const tile=mat(0xb8b8b2,.48,0,{map:tileP.map,normalMap:tileP.normal,roughnessMap:tileP.rough,bumpMap:tileP.height,bumpScale:.010});
+ const white=mat(0xf5f2eb,.30);const cabinet=mat(0xe9e7e0,.34);const graphite=mat(0x333b40,.36);const blue=mat(0x40596b,.94,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.014});const blueLight=mat(0x91a0a9,.95,0,{map:fabricP.map,normalMap:fabricP.normal,roughnessMap:fabricP.rough,bumpMap:fabricP.height,bumpScale:.012});
+ const steel=mat(0x9ba8ac,.27,.76);const chrome=mat(0xd2d8d8,.18,.88);const black=mat(0x101619,.19,.3);const gold=mat(0xb58d55,.22,.82);const stone=mat(0xd3d0c8,.27,.03,{map:quartzP.map,normalMap:quartzP.normal,roughnessMap:quartzP.rough,bumpMap:quartzP.height,bumpScale:.008});
+ const glass=new THREE.MeshPhysicalMaterial({color:0xf1f8fb,roughness:.075,metalness:0,transparent:true,opacity:.20,transmission:.90,thickness:.018,ior:1.48,clearcoat:1,clearcoatRoughness:.055,side:THREE.DoubleSide,depthWrite:false});
  const rugMat=mat(0xbcb3a4,.98,0,{map:rugP.map,normalMap:rugP.normal,roughnessMap:rugP.rough,bumpMap:rugP.height,bumpScale:.019});const plantGreen=mat(0x55734c,.94);const leather=mat(0x34414a,.72);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(6.56,4.62),oak);floor.rotation.x=-Math.PI/2;floor.position.y=-.015;floor.receiveShadow=true;room.add(floor);
  // A real ceiling closes the room in eye-level views; it is hidden only in the top-down plan.
  box(ceilingGroup,0,2.86,0,6.60,.10,4.80,ceiling);
  // Apartment shell: 6.6 x 4.8 m. The ceiling is intentionally removed for the cutaway view.
  const H=2.82,T=.14;
- const wallX=(x,z1,z2,m=plaster,h=H)=>box(room,x,h/2,(z1+z2)/2,T,h,z2-z1,m);
- const wallZ=(z,x1,x2,m=plaster,h=H)=>box(room,(x1+x2)/2,h/2,z,x2-x1,h,T,m);
+ const cameraBlockers=[];
+ const wallX=(x,z1,z2,m=plaster,h=H)=>{const w=box(room,x,h/2,(z1+z2)/2,T,h,z2-z1,m);w.material=m.clone();w.material.side=THREE.DoubleSide;w.material.needsUpdate=true;w.name='Interior camera collision wall';w.userData.cameraBlocker=true;cameraBlockers.push(w);return w;};
+ const wallZ=(z,x1,x2,m=plaster,h=H)=>{const w=box(room,(x1+x2)/2,h/2,z,x2-x1,h,T,m);w.material=m.clone();w.material.side=THREE.DoubleSide;w.material.needsUpdate=true;w.name='Interior camera collision wall';w.userData.cameraBlocker=true;cameraBlockers.push(w);return w;};
  wallX(-3.3,-2.4,2.4);wallX(3.3,-2.4,2.4);
  // Rear panoramic wall: window fills the bay; solid returns remain at both ends.
  box(room,-3.23,1.42,-2.4,.14,2.84,.16,plaster);box(room,3.23,1.42,-2.4,.14,2.84,.16,plaster);
@@ -952,7 +957,7 @@ function buildInterior(){
  // Sliding bedroom door is shown parked beside the opening so the room remains accessible.
  box(room,2.45,1.25,-.55,.82,2.45,.045,glass);rod(room,[2.75,1.05,-.52],[2.75,1.65,-.52],.012,chrome);
  // Lighting fixtures, ceiling track and warm practical light sources.
- rod(room,[-1.1,2.72,.65],[2.25,2.72,.65],.018,steel,10);for(const [x,z] of [[-2.2,-.6],[0,.8],[2.1,-.7]]){cyl(room,x,2.78,z,.075,.035,white);const l=new THREE.PointLight(0xffdfb8,11,5.8);l.position.set(x,2.55,z);scene.add(l);}
+ rod(room,[-1.1,2.72,.65],[2.25,2.72,.65],.018,steel,10);for(const [x,z] of [[-2.2,-.6],[0,.8],[2.1,-.7]]){cyl(room,x,2.78,z,.075,.035,white);const l=new THREE.PointLight(0xffdfb8,7.2,4.9);l.position.set(x,2.55,z);scene.add(l);}
  const pendant=cyl(room,-1.55,2.52,-.56,.018,.40,gold);for(let a=0;a<4;a++){const an=a*Math.PI/2;rod(room,[-1.55,2.34,-.56],[-1.55+Math.cos(an)*.25,2.18,-.56+Math.sin(an)*.25],.012,gold,8);sphere(room,-1.55+Math.cos(an)*.25,2.14,-.56+Math.sin(an)*.25,.07,.09,.07,mat(0xfff1d7,.2,0,{emissive:0xffe2ad,emissiveIntensity:.7}));}
  // Plant, art, books and small decor details.
  cyl(room,.88,.22,2.03,.15,.34,mat(0x86715e,.88),28,.12);for(let i=0;i<12;i++){const a=i*2.399;const leaf=sphere(room,.88+Math.cos(a)*.14,.58+(i%4)*.09,2.03+Math.sin(a)*.14,.045,.27,.055,plantGreen);leaf.rotation.z=Math.cos(a)*.42;leaf.rotation.x=Math.sin(a)*.3;}
@@ -960,37 +965,75 @@ function buildInterior(){
  box(room,3.205,2.12,1.13,.035,.56,.86,oakDark);box(room,3.18,2.12,1.13,.012,.48,.78,mat(0x788c8d,.62));
  const exterior=addWindowAndCity(scene,room,{frame:steel,glass,white,steel});
  const camera=new THREE.PerspectiveCamera(60,1,.08,220);camera.position.set(.12,1.66,3.25);camera.lookAt(.58,1.06,-.48);
- return {scene,camera,ceilingGroup,exterior,fallbacks:{bed:bedFallback,sofa,kitchen:kitchenFallback,coffee:coffeeFallback,toilet:toiletFallback,washer:washerFallback,vanity:vanityFallback,showerTray:showerTrayFallback,showerHead:showerHeadFallback,fridge:fridgeFallback,wardrobe:wardrobeFallback}};
+ return {scene,camera,ceilingGroup,exterior,cameraBlockers,fallbacks:{bed:bedFallback,sofa,kitchen:kitchenFallback,coffee:coffeeFallback,toilet:toiletFallback,washer:washerFallback,vanity:vanityFallback,showerTray:showerTrayFallback,showerHead:showerHeadFallback,fridge:fridgeFallback,wardrobe:wardrobeFallback}};
 }
 const INTERIOR_VIEWS={
- wide:{position:[.12,1.66,3.25],target:[.58,1.06,-.48]},
- kitchen:{position:[-.93,1.58,.36],target:[-2.70,1.12,-.96]},
- living:{position:[1.00,1.56,1.10],target:[2.55,.92,.98]},
- bedroom:{position:[1.55,1.58,.12],target:[2.08,.98,-1.42]},
- bath:{position:[-1.06,1.56,1.66],target:[-2.42,1.05,1.20]},
- window:{position:[-.28,1.58,-.06],target:[-.30,-1.0,-13.5]},
+ // The entrance camera is aligned with the actual 0.98 m door opening.
+ wide:{position:[.68,1.62,2.05],target:[.48,1.10,-.48]},
+ // Room cameras are placed inside their own floor-plan zones, not behind partitions.
+ kitchen:{position:[-1.72,1.56,-1.72],target:[-2.70,1.08,-.78]},
+ living:{position:[.12,1.58,1.52],target:[2.35,.96,.96]},
+ bedroom:{position:[1.18,1.56,-.76],target:[2.08,.96,-1.52]},
+ bath:{position:[-2.30,1.56,1.36],target:[-2.76,1.02,.74]},
+ // Eye-level view through the glazing. The target is above the floor and far outside.
+ window:{position:[.08,1.55,-1.18],target:[.08,1.46,-34]},
  plan:{position:[0,11,0],target:[0,0,0]}
 };
+const CAMERA_ZONES={
+ wide:{x:[-.98,3.05],z:[-.42,2.14]},
+ kitchen:{x:[-3.05,-1.56],z:[-2.14,.20]},
+ living:{x:[-1.24,3.05],z:[.25,2.14]},
+ bedroom:{x:[1.12,3.05],z:[-2.14,-.69]},
+ bath:{x:[-3.05,-1.57],z:[.43,2.14]},
+ window:{x:[-1.22,1.22],z:[-2.14,.20]}
+};
+function clampCameraToRoom(position,name){
+ const zone=CAMERA_ZONES[name];
+ if(zone){position.x=THREE.MathUtils.clamp(position.x,zone.x[0],zone.x[1]);position.z=THREE.MathUtils.clamp(position.z,zone.z[0],zone.z[1]);}
+ position.y=THREE.MathUtils.clamp(position.y,.48,2.42);
+ return position;
+}
+function resolveSafeCameraPosition(position,target,name){
+ const p=clampCameraToRoom(position.clone(),name);
+ const blockers=interior.cameraBlockers||[];
+ if(!blockers.length)return p;
+ const delta=target.clone().sub(p);const length=delta.length();
+ if(length<.1)return p;
+ const ray=new THREE.Raycaster(p,delta.normalize(),.05,Math.max(.05,length-.24));
+ const hit=ray.intersectObjects(blockers,false)[0];
+ if(hit && hit.distance>.34){
+  // Stop before the wall. Never force a minimum step that could push the camera
+  // through a nearby partition when the orbit radius becomes very small.
+  const d=Math.max(.06,Math.min(length-.24,hit.distance-.34));
+  p.addScaledVector(target.clone().sub(p).normalize(),d);
+  clampCameraToRoom(p,name);
+ }
+ return p;
+}
 function cameraSpherical(position,target){const v=new THREE.Vector3(...position).sub(new THREE.Vector3(...target));return {yaw:Math.atan2(v.x,v.z),pitch:Math.asin(THREE.MathUtils.clamp(v.y/v.length(),-.95,.95)),distance:v.length()};}
 function setInteriorView(name,animate=true){
- const v=INTERIOR_VIEWS[name]||INTERIOR_VIEWS.wide;const target=new THREE.Vector3(...v.target);const pos=new THREE.Vector3(...v.position);interior.activeView=name;
+ const v=INTERIOR_VIEWS[name]||INTERIOR_VIEWS.wide;const target=new THREE.Vector3(...v.target);const pos=resolveSafeCameraPosition(new THREE.Vector3(...v.position),target,name);interior.activeView=name;
  if(name==='plan'){
   if(interior.ceilingGroup)interior.ceilingGroup.visible=false;interior.transition=null;interior.target.copy(target);interior.distance=11;interior.camera.up.set(0,0,-1);interior.camera.position.set(0,interior.distance,.001);interior.camera.lookAt(target);resizeInterior();
  }else{
   if(interior.ceilingGroup)interior.ceilingGroup.visible=true;interior.camera.up.set(0,1,0);
-  if(animate&&interior.camera){interior.transition={started:performance.now(),duration:760,fromPos:interior.camera.position.clone(),toPos:pos,fromTarget:interior.target.clone(),toTarget:target,name};}
-  else{interior.target.copy(target);interior.camera.position.copy(pos);interior.camera.lookAt(target);const ss=cameraSpherical(pos.toArray(),target.toArray());interior.yaw=ss.yaw;interior.pitch=ss.pitch;interior.distance=ss.distance;interior.transition=null;}
+  // Room changes are direct cuts. A straight interpolated path between two valid
+  // room cameras can pass through a partition; direct placement keeps each button
+  // in its own safe room zone instead of animating through walls.
+  interior.transition=null;
+  interior.target.copy(target);interior.camera.position.copy(pos);interior.camera.lookAt(target);
+  const ss=cameraSpherical(pos.toArray(),target.toArray());interior.yaw=ss.yaw;interior.pitch=ss.pitch;interior.distance=ss.distance;
  }
  document.querySelectorAll('.iv-actions button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
  if(name==='plan'){ivTitle.textContent='План квартиры · вид сверху';ivHelp.textContent='Вся планировка сверху: отдельная спальня, кухня, гостиная, прихожая и санузел · двумя пальцами или колесом — масштаб';}
- else{ivTitle.textContent='Квартира · 3D-интерьер';ivHelp.textContent='Перетащите, чтобы осмотреть интерьер · колесо или два пальца — приблизить · кнопки — комнаты и ракурсы';}
+ else{ivTitle.textContent='Квартира · 3D-интерьер';ivHelp.textContent='Перетащите, чтобы осмотреть комнату · колесо или два пальца — приблизить · переключение открывает безопасную точку внутри комнаты';}
 }
 function applyOrbit(){
  if(interior.activeView==='plan'){
   interior.camera.up.set(0,0,-1);interior.camera.position.set(interior.target.x,interior.distance,.001);interior.camera.lookAt(interior.target);
   const aspect=interior.camera.aspect||1;interior.camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(8.35/(2*Math.max(4,interior.distance)*aspect)));interior.camera.updateProjectionMatrix();return;
  }
- const cp=Math.cos(interior.pitch);interior.camera.up.set(0,1,0);interior.camera.position.set(interior.target.x+Math.sin(interior.yaw)*cp*interior.distance,interior.target.y+Math.sin(interior.pitch)*interior.distance,interior.target.z+Math.cos(interior.yaw)*cp*interior.distance);interior.camera.lookAt(interior.target);
+ const cp=Math.cos(interior.pitch);interior.camera.up.set(0,1,0);const desired=new THREE.Vector3(interior.target.x+Math.sin(interior.yaw)*cp*interior.distance,interior.target.y+Math.sin(interior.pitch)*interior.distance,interior.target.z+Math.cos(interior.yaw)*cp*interior.distance);interior.camera.position.copy(resolveSafeCameraPosition(desired,interior.target,interior.activeView));interior.camera.lookAt(interior.target);
 }
 function showInteriorError(message){
  ivCanvas.innerHTML=`<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:linear-gradient(145deg,#172832,#080e14);color:#fff;text-align:center"><div style="max-width:440px"><div style="font-size:38px;margin-bottom:12px">3D</div><b style="font-size:17px">Не удалось открыть 3D-квартиру</b><p style="color:#c3d0d7;font-size:13px;line-height:1.55;margin:10px 0">${String(message||'Неизвестная ошибка').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</p><p style="color:#9baab3;font-size:12px">Проверь интернет и доступность файлов моделей. На Vercel все папки models и textures должны лежать рядом с index.html.</p><button type="button" onclick="location.reload()" style="padding:11px 16px;border:0;border-radius:10px;background:#d7e8ef;color:#10212a;font-weight:700">Перезагрузить</button></div></div>`;
@@ -1023,31 +1066,37 @@ function loadRealFurniture(built){
   model.scale.setScalar(factor);model.updateMatrixWorld(true);
   bounds=new THREE.Box3().setFromObject(model);const center=bounds.getCenter(new THREE.Vector3());
   model.position.x+=x-center.x;model.position.z+=z-center.z;model.position.y+=y-bounds.min.y;model.updateMatrixWorld(true);
-  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats){if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.35;m.needsUpdate=true;}}}}});
+  bounds.setFromObject(model);
+  // Never accept an imported asset if it protrudes through the apartment shell.
+  if(bounds.min.x < -3.20 || bounds.max.x > 3.20 || bounds.min.z < -2.30 || bounds.max.z > 2.30 || bounds.min.y < -.06 || bounds.max.y > 2.68){
+   console.warn('Imported furniture falls outside the apartment envelope; local fallback remains visible.');
+   return null;
+  }
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats){if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.18;if('clearcoat' in m)m.clearcoat=Math.max(m.clearcoat||0,.20);m.needsUpdate=true;}}}}});
   parent.add(model);return model;
  };
  const tryLoad=(key,success)=>loader.load(URLs[key],gltf=>{try{success(gltf);}catch(e){console.warn('Real furniture placement failed:',key,e);}},undefined,e=>console.warn('Real furniture unavailable; local fallback remains:',key,e));
  // Each imported asset is measured in its final orientation and fitted to the room's real dimensions.
- tryLoad('sofa',g=>{addModel(g,{x:1.85,z:.98,size:[.90,.88,1.86],rotation:Math.PI/2});built.fallbacks.sofa.visible=false;});
- tryLoad('bed',g=>{addModel(g,{x:2.02,z:-1.45,size:[1.42,.96,1.72],rotation:0});built.fallbacks.bed.visible=false;});
- tryLoad('coffee',g=>{addModel(g,{x:2.65,z:.98,size:[.82,.42,.50],rotation:0});built.fallbacks.coffee.visible=false;});
- tryLoad('kitchen',g=>{addModel(g,{x:-2.86,z:-1.12,size:[.64,.91,.86],rotation:Math.PI/2});addModel(g,{x:-2.86,z:-.30,size:[.64,.91,.86],rotation:Math.PI/2});built.fallbacks.kitchen.visible=false;});
- tryLoad('toilet',g=>{addModel(g,{x:-1.88,z:.78,size:[.42,.82,.70],rotation:0});built.fallbacks.toilet.visible=false;});
- tryLoad('vanity',g=>{addModel(g,{x:-1.88,z:1.82,size:[.72,.88,.60],rotation:Math.PI});built.fallbacks.vanity.visible=false;});
- tryLoad('washer',g=>{addModel(g,{x:-2.80,z:1.82,size:[.62,.86,.62],rotation:Math.PI});built.fallbacks.washer.visible=false;});
- tryLoad('tray',g=>{addModel(g,{x:-2.76,z:.77,size:[.82,.12,.82],rotation:0});built.fallbacks.showerTray.visible=false;});
- tryLoad('fridge',g=>{addModel(g,{x:-2.84,z:-1.94,size:[.76,1.78,.82],rotation:0});built.fallbacks.fridge.visible=false;});
- tryLoad('wardrobe',g=>{addModel(g,{x:3.00,z:-1.50,size:[.56,2.00,1.20],rotation:Math.PI/2});built.fallbacks.wardrobe.visible=false;});
+ tryLoad('sofa',g=>{const m=addModel(g,{x:1.85,z:.98,size:[.90,.88,1.86],rotation:Math.PI/2});if(m)built.fallbacks.sofa.visible=false;});
+ tryLoad('bed',g=>{const m=addModel(g,{x:2.02,z:-1.45,size:[1.42,.96,1.72],rotation:0});if(m)built.fallbacks.bed.visible=false;});
+ tryLoad('coffee',g=>{const m=addModel(g,{x:2.65,z:.98,size:[.82,.42,.50],rotation:0});if(m)built.fallbacks.coffee.visible=false;});
+ tryLoad('kitchen',g=>{const a=addModel(g,{x:-2.86,z:-1.12,size:[.64,.91,.86],rotation:Math.PI/2});const b=addModel(g,{x:-2.86,z:-.30,size:[.64,.91,.86],rotation:Math.PI/2});if(a&&b)built.fallbacks.kitchen.visible=false;});
+ tryLoad('toilet',g=>{const m=addModel(g,{x:-1.88,z:.78,size:[.42,.82,.70],rotation:0});if(m)built.fallbacks.toilet.visible=false;});
+ tryLoad('vanity',g=>{const m=addModel(g,{x:-1.88,z:1.82,size:[.72,.88,.60],rotation:Math.PI});if(m)built.fallbacks.vanity.visible=false;});
+ tryLoad('washer',g=>{const m=addModel(g,{x:-2.80,z:1.82,size:[.62,.86,.62],rotation:Math.PI});if(m)built.fallbacks.washer.visible=false;});
+ tryLoad('tray',g=>{const m=addModel(g,{x:-2.76,z:.77,size:[.82,.12,.82],rotation:0});if(m)built.fallbacks.showerTray.visible=false;});
+ tryLoad('fridge',g=>{const m=addModel(g,{x:-2.84,z:-1.94,size:[.76,1.78,.82],rotation:0});if(m)built.fallbacks.fridge.visible=false;});
+ tryLoad('wardrobe',g=>{const m=addModel(g,{x:2.90,z:-1.50,size:[.52,1.96,1.12],rotation:Math.PI/2});if(m)built.fallbacks.wardrobe.visible=false;});
 
  // The chrome shower arm/head stays as a measured in-room fixture; it is not substituted with an uncertain-axis proxy.
  // Distant city is rendered as a photographic panorama behind the physically modelled window.
  // Do not add small procedural box towers in front of it: they looked like a toy city.
 }
 
-function openInterior(t,p){
+async function openInterior(t,p){
  exitWin();ivRoot.classList.add('open');ivRoot.setAttribute('aria-hidden','false');
  if(location.protocol==='file:'){showInteriorError('Проект открыт как локальный файл file://. Браузер блокирует загрузку ES-модулей и 3D-ресурсов. Опубликуй папку проекта на HTTPS-хостинге (например, Vercel) и открой сайт по HTTPS.');return;}
- if(!window.THREE||!window.GLTFLoader||!window.RoomEnvironment||!window.RGBELoader){
+ if(!window.THREE||!window.THREE.WebGPURenderer||!window.THREE.WebGLRenderer||!window.GLTFLoader||!window.RoomEnvironment||!window.RGBELoader){
   ivCanvas.innerHTML='<div style="position:absolute;inset:0;display:grid;place-items:center;color:#fff;text-align:center;padding:24px">Загружаю 3D-движок…</div>';
   if(window.__kartaThreeStatus==='error'){showInteriorError(window.__kartaThreeError||'3D-движок не загрузился');return;}
   window.addEventListener('karta-three-ready',()=>{ivCanvas.innerHTML='';openInterior(t,p);},{once:true});
@@ -1062,46 +1111,103 @@ function openInterior(t,p){
  ivFloorTag.textContent=`Башня · этаж ${floor} из ${interior.totalFloors}`;
  try {
   if(!interior.renderer){
-   const built=buildInterior();interior.scene=built.scene;interior.camera=built.camera;interior.ceilingGroup=built.ceilingGroup;interior.target=new THREE.Vector3(.58,1.06,-.48);loadRealFurniture(built);
-   interior.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance',stencil:false,depth:true});
-   interior.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.85));
-   interior.renderer.shadowMap.enabled=true;interior.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-   interior.renderer.outputColorSpace=THREE.SRGBColorSpace;interior.renderer.toneMapping=THREE.ACESFilmicToneMapping;interior.renderer.toneMappingExposure=1.12;
-   interior.renderer.physicallyCorrectLights=true;
-   ivCanvas.appendChild(interior.renderer.domElement);
-   interior.pmrem=new THREE.PMREMGenerator(interior.renderer);
-   interior.pmrem.compileEquirectangularShader();
-   // Reliable local studio reflections are applied first; a real Poly Haven HDRI then replaces them asynchronously.
-   interior.scene.environment=interior.pmrem.fromScene(new window.RoomEnvironment(),.04).texture;interior.scene.environmentIntensity=.92;
-   if(!interior.hdriStarted){
-    interior.hdriStarted=true;
-    new window.RGBELoader().load('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/poly_haven_studio_1k.hdr',hdr=>{
-     try{hdr.mapping=THREE.EquirectangularReflectionMapping;const env=interior.pmrem.fromEquirectangular(hdr).texture;interior.scene.environment=env;interior.scene.environmentIntensity=1.02;interior.hdriReady=true;hdr.dispose();}
-     catch(e){console.warn('Poly Haven HDRI processing failed; RoomEnvironment remains active:',e);}
-    },undefined,e=>console.warn('Poly Haven HDRI unavailable; RoomEnvironment remains active:',e));
-   }
-   const maxAniso=interior.renderer.capabilities.getMaxAnisotropy();interior.scene.traverse(o=>{if(o.isMesh&&o.material){for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const k of ['map','normalMap','roughnessMap','bumpMap'])if(m[k])m[k].anisotropy=Math.min(12,maxAniso);}});
-   // Screen-space ambient occlusion adds soft contact shading at wall/floor and furniture joints.
-   // It is optional and disabled automatically if the device or CDN cannot create the pass.
-   if(window.KartaPostFX){
-    try{
-     const {EffectComposer,RenderPass,SSAOPass,OutputPass}=window.KartaPostFX;
-     interior.composer=new EffectComposer(interior.renderer);
-     interior.composer.addPass(new RenderPass(interior.scene,interior.camera));
-     interior.ssaoPass=new SSAOPass(interior.scene,interior.camera,Math.max(1,ivCanvas.clientWidth),Math.max(1,ivCanvas.clientHeight));
-     interior.ssaoPass.kernelRadius=10;interior.ssaoPass.minDistance=.004;interior.ssaoPass.maxDistance=.16;
-     interior.composer.addPass(interior.ssaoPass);
-     interior.composer.addPass(new OutputPass());
-    }catch(fxBuildError){console.warn('SSAO setup skipped; standard lighting remains active:',fxBuildError);interior.composer=null;interior.ssaoPass=null;}
-   }
-   const el=interior.renderer.domElement;
+   ivCanvas.innerHTML='<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:#fff;text-align:center;background:#101b25"><div><b style="font-size:16px">Запускаю новый 3D-движок…</b><div style="font-size:12px;color:#b9c9d2;margin-top:8px">WebGPU · автоматический переход на WebGL 2 при необходимости</div></div></div>';
+   if(!interior.initPromise){
+    interior.initPromise=(async()=>{
+     const built=buildInterior();
+     const rendererOptions={antialias:true,alpha:false,powerPreference:'high-performance',stencil:false,depth:true};
+     const configureRenderer=renderer=>{
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.innerWidth<760?1.35:1.70));
+      renderer.setSize(Math.max(1,ivCanvas.clientWidth),Math.max(1,ivCanvas.clientHeight),false);
+      renderer.outputColorSpace=THREE.SRGBColorSpace;
+      renderer.toneMapping=THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure=1.04;
+      renderer.transmissionResolutionScale=.82;
+     };
+     let renderer=new THREE.WebGPURenderer(rendererOptions);
+     configureRenderer(renderer);
+     try{await renderer.init();}
+     catch(webgpuInitError){
+      console.warn('WebGPU initialization failed; retrying with forced WebGL 2 backend:',webgpuInitError);
+      try{renderer.dispose();}catch(_){}
+      renderer=new THREE.WebGPURenderer({...rendererOptions,forceWebGL:true});
+      configureRenderer(renderer);
+      await renderer.init();
+     }
+     renderer.shadowMap.enabled=true;
+     renderer.shadowMap.type=THREE.PCFShadowMap;
+     renderer.onDeviceLost=info=>{cancelAnimationFrame(interior.raf);showInteriorError('Графическое устройство WebGPU было перезапущено: '+(info?.message||'неизвестная причина'));};
+     interior.scene=built.scene;interior.camera=built.camera;interior.ceilingGroup=built.ceilingGroup;interior.cameraBlockers=built.cameraBlockers||[];interior.target=new THREE.Vector3(.48,1.10,-.48);
+     interior.renderer=renderer;
+     interior.backendName=renderer.backend?.isWebGPUBackend?'WebGPU':'WebGL 2 fallback';
+     ivCanvas.innerHTML='';ivCanvas.appendChild(renderer.domElement);
+     // PMREM for the new renderer must be compiled and generated only after async init().
+     try{
+      interior.pmrem=new THREE.PMREMGenerator(renderer);
+      if(interior.pmrem.compileEquirectangularShader) await interior.pmrem.compileEquirectangularShader();
+      interior.scene.environment=interior.pmrem.fromScene(new window.RoomEnvironment(),.04).texture;
+      interior.scene.environmentIntensity=.88;
+     }catch(pmremError){
+      interior.pmrem=null;
+      console.warn('PMREM unavailable on this backend; local scene lighting remains active:',pmremError);
+     }
+     // TSL-based GTAO replaces the old WebGL-only SSAOPass. Build it defensively:
+     // if an effect/backend combination is unsupported, the regular WebGPU renderer remains active.
+     if(window.KartaTSL&&window.KartaGTAO&&THREE.RenderPipeline){
+      try{
+       const T=window.KartaTSL;
+       const normalDepthPass=T.pass(interior.scene,interior.camera);
+       normalDepthPass.setMRT(T.mrt({output:T.normalView}));
+       const sceneNormal=normalDepthPass.getTextureNode();
+       const sceneDepth=normalDepthPass.getTextureNode('depth');
+       const beautyPass=T.pass(interior.scene,interior.camera);
+       const ao=window.KartaGTAO(sceneDepth,sceneNormal,interior.camera);
+       const compactGPU=(window.matchMedia&&window.matchMedia('(max-width: 760px)').matches)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
+       ao.resolutionScale=compactGPU ? 0.45 : 0.65;
+       if(ao.samples&&typeof ao.samples.value==='number')ao.samples.value=compactGPU?6:8;
+       if(ao.radius&&typeof ao.radius.value==='number')ao.radius.value=.24;
+       if(ao.scale&&typeof ao.scale.value==='number')ao.scale.value=1.0;
+       beautyPass.contextNode=T.builtinAOContext(ao.getTextureNode().sample(T.screenUV).r);
+       const pipeline=new THREE.RenderPipeline(renderer);
+       pipeline.outputNode=beautyPass;
+       interior.pipeline=pipeline;
+       interior.aoPass=ao;
+      }catch(postError){
+       interior.pipeline=null;interior.aoPass=null;
+       console.warn('GTAO setup failed; falling back to direct WebGPU rendering:',postError);
+      }
+     }
+     if(ivRendererTag)ivRendererTag.textContent=interior.backendName+(interior.pipeline?' · GTAO':'');
+     loadRealFurniture(built);
+     if(!interior.hdriStarted){
+      interior.hdriStarted=true;
+      new window.RGBELoader().load('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/poly_haven_studio_1k.hdr',hdr=>{
+       try{hdr.mapping=THREE.EquirectangularReflectionMapping;if(interior.pmrem){const env=interior.pmrem.fromEquirectangular(hdr).texture;interior.scene.environment=env;interior.scene.environmentIntensity=1.02;interior.hdriReady=true;}hdr.dispose();}
+       catch(e){console.warn('Poly Haven HDRI processing failed; local RoomEnvironment remains active:',e);}
+      },undefined,e=>console.warn('Poly Haven HDRI unavailable; local RoomEnvironment remains active:',e));
+     }
+     const maxAniso=8;
+     interior.scene.traverse(o=>{if(o.isMesh&&o.material){for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const k of ['map','normalMap','roughnessMap','bumpMap'])if(m[k])m[k].anisotropy=Math.min(12,maxAniso);}});
+     // Legacy EffectComposer/SSAOPass is replaced by the TSL/GTAO pipeline above.
+     // If GTAO setup fails, the scene safely renders directly without post-processing.
+     interior.composer=null;interior.ssaoPass=null;
+     const el=renderer.domElement;
    el.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(interior.raf);showInteriorError('Браузер потерял WebGL-контекст (не хватило видеопамяти или графический драйвер сбросил сцену). Закрой другие тяжёлые вкладки и перезагрузи страницу.');},{once:true});
    const syncPointer=e=>{interior.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(interior.pointers.size===2){const a=[...interior.pointers.values()];interior.pinchGap=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}};
    el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);syncPointer(e);interior.drag=true;interior.lastX=e.clientX;interior.lastY=e.clientY;interior.transition=null;});
    el.addEventListener('pointermove',e=>{if(!interior.pointers.has(e.pointerId))return;interior.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(interior.pointers.size===2){const a=[...interior.pointers.values()];const gap=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(interior.pinchGap>0)interior.distance=THREE.MathUtils.clamp(interior.distance*interior.pinchGap/Math.max(1,gap),interior.activeView==='plan'?6:2.6,interior.activeView==='plan'?25:25);interior.pinchGap=gap;applyOrbit();return;}if(interior.drag&&interior.activeView!=='plan'){interior.yaw-=(e.clientX-interior.lastX)*.006;interior.pitch=THREE.MathUtils.clamp(interior.pitch+(e.clientY-interior.lastY)*.004,-.08,1.18);interior.lastX=e.clientX;interior.lastY=e.clientY;applyOrbit();}});
    const endPointer=e=>{interior.pointers.delete(e.pointerId);if(interior.pointers.size<2)interior.pinchGap=0;if(!interior.pointers.size)interior.drag=false;};el.addEventListener('pointerup',endPointer);el.addEventListener('pointercancel',endPointer);
    el.addEventListener('wheel',e=>{e.preventDefault();interior.transition=null;interior.distance=THREE.MathUtils.clamp(interior.distance*Math.exp(e.deltaY*.001),interior.activeView==='plan'?6:2.6,25);applyOrbit();},{passive:false});
+    })().catch(error=>{
+     interior.initPromise=null;interior.pipeline=null;interior.aoPass=null;
+     if(interior.renderer){try{interior.renderer.dispose();}catch(_){}interior.renderer=null;}
+     throw error;
+    });
+   }
+   await interior.initPromise;
   }
+  if(ivRendererTag)ivRendererTag.textContent=(interior.backendName||'3D')+(interior.pipeline?' · GTAO':'');
+  if(interior.renderer.domElement.parentElement!==ivCanvas){ivCanvas.innerHTML='';ivCanvas.appendChild(interior.renderer.domElement);}
   setInteriorView('wide',false);requestAnimationFrame(resizeInterior);cancelAnimationFrame(interior.raf);
   const draw=()=>{
    if(!ivRoot.classList.contains('open'))return;
@@ -1110,22 +1216,132 @@ function openInterior(t,p){
     if(interior.activeMode==='tower'){if(towerViewer.renderer){applyTowerOrbit();towerViewer.renderer.render(towerViewer.scene,towerViewer.camera);}return;}
     if(interior.transition){const tr=interior.transition;const u=THREE.MathUtils.clamp((performance.now()-tr.started)/tr.duration,0,1);const e=u*u*(3-2*u);interior.camera.position.copy(tr.fromPos).lerp(tr.toPos,e);interior.target.copy(tr.fromTarget).lerp(tr.toTarget,e);interior.camera.lookAt(interior.target);if(u>=1){interior.transition=null;const sp=cameraSpherical(tr.toPos.toArray(),tr.toTarget.toArray());interior.yaw=sp.yaw;interior.pitch=sp.pitch;interior.distance=sp.distance;}}
     else applyOrbit();
-    if(interior.composer){try{interior.composer.render();}catch(fxRenderError){console.warn('SSAO render failed; falling back to direct rendering:',fxRenderError);interior.composer=null;interior.renderer.render(interior.scene,interior.camera);}}else interior.renderer.render(interior.scene,interior.camera);
+    if(interior.pipeline){
+     try{interior.pipeline.render();}
+     catch(postRenderError){
+      console.warn('TSL/GTAO frame failed; disabling post-processing and keeping the 3D scene active:',postRenderError);
+      try{interior.pipeline.dispose();}catch(_){}
+      interior.pipeline=null;interior.aoPass=null;
+      if(ivRendererTag)ivRendererTag.textContent=interior.backendName||'3D';
+      interior.renderer.render(interior.scene,interior.camera);
+     }
+    }else interior.renderer.render(interior.scene,interior.camera);
    }catch(error){cancelAnimationFrame(interior.raf);console.error('Apartment frame failed:',error);showInteriorError(error?.message||String(error));}
   };
   draw();
  } catch(error) { console.error('Apartment render failed:',error);showInteriorError(error?.message||String(error)); }
 }
 function resizeInterior(){if(!interior.renderer)return;const w=Math.max(1,ivCanvas.clientWidth),h=Math.max(1,ivCanvas.clientHeight),aspect=w/h;interior.camera.aspect=aspect;if(interior.activeView==='plan'){interior.camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(8.35/(2*Math.max(4,interior.distance)*aspect)));interior.camera.up.set(0,0,-1);interior.camera.position.set(interior.target?.x||0,interior.distance,.001);interior.camera.lookAt(interior.target||new THREE.Vector3(0,0,0));}else interior.camera.fov=aspect<.82?68:58;interior.camera.updateProjectionMatrix();interior.renderer.setSize(w,h,false);if(interior.composer)interior.composer.setSize(w,h);}
-const towerViewer={renderer:null,scene:null,camera:null,model:null,marker:null,edges:null,url:null,loadingUrl:null,target:null,yaw:.72,pitch:.16,distance:15,drag:false,lastX:0,lastY:0};
+const towerViewer={renderer:null,scene:null,camera:null,pmrem:null,initPromise:null,model:null,marker:null,edges:null,url:null,loadingUrl:null,target:null,yaw:.72,pitch:.16,distance:15,drag:false,lastX:0,lastY:0};
 function resizeTower(){if(!towerViewer.renderer)return;const w=Math.max(1,towerCanvas.clientWidth),h=Math.max(1,towerCanvas.clientHeight);towerViewer.camera.aspect=w/h;towerViewer.camera.fov=w/h<.82?43:36;towerViewer.camera.updateProjectionMatrix();towerViewer.renderer.setSize(w,h,false);}
 function applyTowerOrbit(){if(!towerViewer.camera||!towerViewer.target)return;const cp=Math.cos(towerViewer.pitch);towerViewer.camera.position.set(towerViewer.target.x+Math.sin(towerViewer.yaw)*cp*towerViewer.distance,towerViewer.target.y+Math.sin(towerViewer.pitch)*towerViewer.distance,towerViewer.target.z+Math.cos(towerViewer.yaw)*cp*towerViewer.distance);towerViewer.camera.lookAt(towerViewer.target);}
 function updateTowerFloorMarker(){if(!towerViewer.model||!towerViewer.scene)return;if(towerViewer.marker){towerViewer.scene.remove(towerViewer.marker);towerViewer.marker.geometry.dispose();towerViewer.marker.material.dispose();towerViewer.marker=null;}if(towerViewer.edges){towerViewer.scene.remove(towerViewer.edges);towerViewer.edges.geometry.dispose();towerViewer.edges.material.dispose();towerViewer.edges=null;}const bounds=new THREE.Box3().setFromObject(towerViewer.model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());const floors=Math.max(1,interior.totalFloors||22);const floor=Math.max(1,Math.min(floors,interior.floor||16));const y=bounds.min.y+size.y*(floor-.5)/floors;const geo=new THREE.BoxGeometry(size.x*1.12,.16,size.z*1.12);const material=new THREE.MeshBasicMaterial({color:0xffa343,transparent:true,opacity:.46,depthWrite:false,side:THREE.DoubleSide});towerViewer.marker=new THREE.Mesh(geo,material);towerViewer.marker.position.set(center.x,y,center.z);towerViewer.marker.renderOrder=10;towerViewer.scene.add(towerViewer.marker);const edgeGeo=new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x*1.13,.18,size.z*1.13));const edgeMat=new THREE.LineBasicMaterial({color:0xffd69a,transparent:true,opacity:.96});towerViewer.edges=new THREE.LineSegments(edgeGeo,edgeMat);towerViewer.edges.position.copy(towerViewer.marker.position);towerViewer.edges.renderOrder=11;towerViewer.scene.add(towerViewer.edges);}
-function ensureTowerRenderer(){if(towerViewer.renderer)return;const scene=new THREE.Scene();scene.background=new THREE.Color(0xb7c9d1);scene.fog=new THREE.Fog(0xb7c9d1,28,75);scene.add(new THREE.HemisphereLight(0xe4f2ff,0x647078,1.8));const sun=new THREE.DirectionalLight(0xffedda,2.4);sun.position.set(-8,14,9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);const fill=new THREE.DirectionalLight(0xd5e7ff,.8);fill.position.set(8,7,-9);scene.add(fill);const ground=new THREE.Mesh(new THREE.CircleGeometry(17,72),new THREE.MeshStandardMaterial({color:0x87938b,roughness:.96}));ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);const grid=new THREE.GridHelper(34,34,0x647c82,0x9aaba9);grid.position.y=-.105;grid.material.transparent=true;grid.material.opacity=.24;scene.add(grid);towerViewer.scene=scene;towerViewer.camera=new THREE.PerspectiveCamera(36,1,.1,120);towerViewer.target=new THREE.Vector3(0,4.5,0);towerViewer.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});towerViewer.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));towerViewer.renderer.shadowMap.enabled=true;towerViewer.renderer.shadowMap.type=THREE.PCFSoftShadowMap;towerViewer.renderer.outputColorSpace=THREE.SRGBColorSpace;towerViewer.renderer.toneMapping=THREE.ACESFilmicToneMapping;towerViewer.renderer.toneMappingExposure=1.1;if(interior.scene?.environment)towerViewer.scene.environment=interior.scene.environment;towerCanvas.appendChild(towerViewer.renderer.domElement);const el=towerViewer.renderer.domElement;el.addEventListener('pointerdown',e=>{towerViewer.drag=true;towerViewer.lastX=e.clientX;towerViewer.lastY=e.clientY;el.setPointerCapture(e.pointerId);});el.addEventListener('pointermove',e=>{if(!towerViewer.drag)return;towerViewer.yaw-=(e.clientX-towerViewer.lastX)*.006;towerViewer.pitch=THREE.MathUtils.clamp(towerViewer.pitch+(e.clientY-towerViewer.lastY)*.004,-.05,1.15);towerViewer.lastX=e.clientX;towerViewer.lastY=e.clientY;applyTowerOrbit();});const end=()=>towerViewer.drag=false;el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.addEventListener('wheel',e=>{e.preventDefault();towerViewer.distance=THREE.MathUtils.clamp(towerViewer.distance*Math.exp(e.deltaY*.001),7,36);applyTowerOrbit();},{passive:false});resizeTower();}
-function loadTowerModel(){ensureTowerRenderer();const item=interior.building;const url=item?.model||'models/lazurny-5a.glb';interior.totalFloors=item?.fl||22;if(towerViewer.model&&towerViewer.url===url){updateTowerFloorMarker();return;}if(towerViewer.loadingUrl===url)return;towerViewer.loadingUrl=url;towerLoading.style.display='block';towerLoading.textContent='Загружается выбранный корпус…';if(towerViewer.model){towerViewer.scene.remove(towerViewer.model);towerViewer.model=null;}if(towerViewer.marker){towerViewer.scene.remove(towerViewer.marker);towerViewer.marker=null;}if(towerViewer.edges){towerViewer.scene.remove(towerViewer.edges);towerViewer.edges=null;}const loader=new window.GLTFLoader();loader.load(url,gltf=>{if(towerViewer.loadingUrl!==url)return;towerViewer.loadingUrl=null;const model=gltf.scene;model.updateMatrixWorld(true);const originalBounds=new THREE.Box3().setFromObject(model);const originalSize=originalBounds.getSize(new THREE.Vector3());const originalCenter=originalBounds.getCenter(new THREE.Vector3());const scale=9.5/Math.max(.001,originalSize.y);model.scale.setScalar(scale);model.position.set(-originalCenter.x*scale,-originalBounds.min.y*scale,-originalCenter.z*scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.0;}});}}});model.updateMatrixWorld(true);towerViewer.model=model;towerViewer.url=url;towerViewer.scene.add(model);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());towerViewer.target.set(center.x,size.y*.51,center.z);towerViewer.distance=Math.max(size.x,size.z)*2.65+4;towerViewer.pitch=.13;towerViewer.yaw=.75;updateTowerFloorMarker();applyTowerOrbit();towerLoading.style.display='none';},undefined,error=>{if(towerViewer.loadingUrl===url){towerViewer.loadingUrl=null;towerLoading.style.display='block';towerLoading.textContent='Не удалось загрузить модель корпуса. Проверьте, что папка models находится рядом с index.html.';console.error('Tower GLB load failed',error);}});}
-function showTowerView(){interior.activeMode='tower';ivCanvas.style.display='none';towerCanvas.style.display='block';ivTitle.textContent='Башня · исходная 3D-модель корпуса';ivHelp.textContent='Перетащите, чтобы вращать башню · колесо или два пальца — приблизить · световой пояс — выбранный этаж';loadTowerModel();resizeTower();document.querySelectorAll('.iv-actions button').forEach(b=>b.classList.toggle('active',b.dataset.view==='tower'));}
+function createTowerViewerSurfaceTexture(kind='paving'){
+ const c=document.createElement('canvas');c.width=c.height=1024;const ctx=c.getContext('2d');
+ let seed=kind==='road'?41821:91827;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+ if(kind==='road'){
+  ctx.fillStyle='#41474a';ctx.fillRect(0,0,1024,1024);
+  for(let i=0;i<48000;i++){const v=rand()>.5?255:0;ctx.fillStyle=`rgba(${v},${v},${v},${.015+rand()*.035})`;ctx.fillRect(rand()*1024,rand()*1024,1+rand()*2,1+rand()*2);}
+ }else{
+  ctx.fillStyle='#b8b7b0';ctx.fillRect(0,0,1024,1024);const cell=128;
+  for(let y=0;y<1024;y+=cell)for(let x=0;x<1024;x+=cell){const v=Math.round(174+rand()*24);ctx.fillStyle=`rgb(${v},${v},${Math.max(0,v-3)})`;ctx.fillRect(x+3,y+3,cell-6,cell-6);for(let n=0;n<280;n++){const q=rand()>.5?255:45;ctx.fillStyle=`rgba(${q},${q},${q},${.018+rand()*.045})`;ctx.fillRect(x+rand()*cell,y+rand()*cell,1+rand()*2,1+rand()*2);}}
+  ctx.strokeStyle='rgba(70,73,71,.52)';ctx.lineWidth=5;for(let i=0;i<=8;i++){ctx.beginPath();ctx.moveTo(i*cell,0);ctx.lineTo(i*cell,1024);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*cell);ctx.lineTo(1024,i*cell);ctx.stroke();}
+ }
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;return t;
+}
+function addTowerViewerTree(scene,x,z,scale=1,seed=1){
+ const bark=new THREE.MeshStandardMaterial({color:0x665144,roughness:.94});
+ const leafColors=[0x476c4b,0x557a52,0x67855b,0x3e6047];
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.085*scale,.14*scale,2.15*scale,12),bark);trunk.position.set(x,1.075*scale-.10,z);trunk.castShadow=true;trunk.receiveShadow=true;scene.add(trunk);
+ let s=seed;const rand=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};
+ for(let i=0;i<11;i++){
+  const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.70*scale,2),new THREE.MeshStandardMaterial({color:leafColors[i%leafColors.length],roughness:.94,flatShading:false}));
+  const a=rand()*Math.PI*2,r=rand()*.56*scale;
+  crown.position.set(x+Math.cos(a)*r,2.35*scale+rand()*1.05*scale,z+Math.sin(a)*r);
+  crown.scale.set(.78+rand()*.58,.68+rand()*.64,.78+rand()*.58);crown.castShadow=true;crown.receiveShadow=true;scene.add(crown);
+ }
+}
+function polishViewerFacade(root){
+ root.traverse(o=>{
+  if(!o.isMesh||!o.material)return;
+  o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;
+  const sourceMats=Array.isArray(o.material)?o.material:[o.material];
+  const result=sourceMats.map(source=>{
+   if(!source)return source;const n=String(source.name||o.name||'').toLowerCase();const m=source.clone();
+   const glass=/glass|glaz|curtainwall|window|balustrade|railing/.test(n);
+   const metal=/alumin|anodis|metal|champagne|satin|steel|frame|rail/.test(n);
+   const stone=/limestone|architectural stone|stone cladding|concrete|podium stone/.test(n);
+   if(glass){
+    if(m.color)m.color.lerp(new THREE.Color(0x688195),.16);
+    m.roughness=/balustrade|railing/.test(n)?.22:Math.max(.12,Math.min(m.roughness??.20,.23));
+    m.metalness=Math.min(m.metalness??.03,.06);
+    if('clearcoat' in m)m.clearcoat=Math.max(m.clearcoat??0,.82);
+    if('clearcoatRoughness' in m)m.clearcoatRoughness=.08;
+    if('reflectivity' in m)m.reflectivity=.68;
+    m.envMapIntensity=1.25;m.side=THREE.DoubleSide;
+    if(m.transparent)m.opacity=Math.max(m.opacity??1,.62);
+    m.depthWrite=!m.transparent;
+   }else if(metal){
+    m.roughness=Math.max(.20,Math.min(m.roughness??.28,.34));m.metalness=.46;m.envMapIntensity=1.05;
+   }else if(stone){
+    m.roughness=Math.max(.54,Math.min(m.roughness??.72,.84));m.metalness=Math.min(m.metalness??.02,.035);m.envMapIntensity=.72;
+   }else if(typeof m.envMapIntensity==='number')m.envMapIntensity=.72;
+   m.needsUpdate=true;return m;
+  });
+  o.material=Array.isArray(o.material)?result:result[0];
+ });
+}
+async function ensureTowerRenderer(){
+ if(towerViewer.renderer)return;if(towerViewer.initPromise)return towerViewer.initPromise;
+ towerViewer.initPromise=(async()=>{
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0xc8d7dc);scene.fog=new THREE.Fog(0xc8d7dc,70,170);
+  const hemi=new THREE.HemisphereLight(0xe8f5ff,0x6a665b,1.55);hemi.position.set(0,1,0);scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xffe6c9,3.0);sun.position.set(-18,24,16);sun.castShadow=true;sun.shadow.mapSize.set(3072,3072);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.camera.near=.5;sun.shadow.camera.far=90;sun.shadow.bias=-.00015;sun.shadow.normalBias=.018;sun.shadow.radius=3;scene.add(sun);
+  const fill=new THREE.DirectionalLight(0xc5dded,.82);fill.position.set(17,12,-20);scene.add(fill);
+  const groundTex=createTowerViewerSurfaceTexture('paving');groundTex.repeat.set(28,28);
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),new THREE.MeshStandardMaterial({map:groundTex,roughness:.92,bumpMap:groundTex,bumpScale:.008}));ground.rotation.x=-Math.PI/2;ground.position.y=-.16;ground.receiveShadow=true;scene.add(ground);
+  const roadTex=createTowerViewerSurfaceTexture('road');roadTex.repeat.set(7,7);
+  const road=new THREE.Mesh(new THREE.RingGeometry(18,25,160),new THREE.MeshStandardMaterial({map:roadTex,roughness:.96,metalness:0}));road.rotation.x=-Math.PI/2;road.position.y=-.145;road.receiveShadow=true;scene.add(road);
+  const walk=new THREE.Mesh(new THREE.RingGeometry(6.2,8.5,160),new THREE.MeshStandardMaterial({map:groundTex,roughness:.86,bumpMap:groundTex,bumpScale:.006}));walk.rotation.x=-Math.PI/2;walk.position.y=-.12;walk.receiveShadow=true;scene.add(walk);
+  // Low landscaped beds and a few detailed trees provide scale without hiding the tower facade.
+  const planterMat=new THREE.MeshStandardMaterial({color:0x9a9a8d,roughness:.78});const soilMat=new THREE.MeshStandardMaterial({color:0x453e31,roughness:1});
+  for(const [x,z] of [[-9,-8],[9,-8],[-9,8],[9,8]]){
+   const planter=new THREE.Mesh(new THREE.BoxGeometry(3.2,.42,3.2),planterMat);planter.position.set(x,.05,z);planter.castShadow=true;planter.receiveShadow=true;scene.add(planter);
+   const soil=new THREE.Mesh(new THREE.BoxGeometry(2.92,.08,2.92),soilMat);soil.position.set(x,.30,z);scene.add(soil);
+   addTowerViewerTree(scene,x,z,1.05,Math.round((x+12)*177+(z+12)*71));
+  }
+  towerViewer.scene=scene;towerViewer.camera=new THREE.PerspectiveCamera(36,1,.1,240);towerViewer.target=new THREE.Vector3(0,4.7,0);
+  const rendererOptions={antialias:true,alpha:false,powerPreference:'high-performance'};
+  const configureRenderer=renderer=>{renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.65));renderer.setSize(Math.max(1,towerCanvas.clientWidth),Math.max(1,towerCanvas.clientHeight),false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;};
+  let renderer=new THREE.WebGPURenderer(rendererOptions);configureRenderer(renderer);
+  try{await renderer.init();}catch(webgpuInitError){console.warn('Tower WebGPU initialization failed; retrying with WebGL 2:',webgpuInitError);try{renderer.dispose();}catch(_){}renderer=new THREE.WebGPURenderer({...rendererOptions,forceWebGL:true});configureRenderer(renderer);await renderer.init();}
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+  renderer.onDeviceLost=info=>{towerLoading.style.display='block';towerLoading.textContent='Графическое устройство перезапущено: '+(info?.message||'ошибка WebGPU');};
+  towerViewer.renderer=renderer;
+  // Local 360 background also supplies a consistent reflection environment.
+  new THREE.TextureLoader().load('textures/astana_waterfront_panorama.jpg',texture=>{
+   texture.mapping=THREE.EquirectangularReflectionMapping;texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;
+   towerViewer.scene.background=texture;towerViewer.scene.environment=texture;towerViewer.scene.environmentIntensity=.78;
+  },undefined,e=>console.warn('Local tower panorama unavailable; using sky background:',e));
+  try{
+   towerViewer.pmrem=new THREE.PMREMGenerator(renderer);
+   if(towerViewer.pmrem.compileEquirectangularShader)await towerViewer.pmrem.compileEquirectangularShader();
+   const envRT=towerViewer.pmrem.fromScene(new window.RoomEnvironment(),.04);towerViewer.scene.environment=envRT.texture;towerViewer.scene.environmentIntensity=.84;
+  }catch(pmremError){towerViewer.pmrem=null;console.warn('Tower PMREM unavailable; direct environment/lighting remains active:',pmremError);}
+  towerCanvas.appendChild(renderer.domElement);
+  const el=renderer.domElement;
+  el.addEventListener('pointerdown',e=>{towerViewer.drag=true;towerViewer.lastX=e.clientX;towerViewer.lastY=e.clientY;el.setPointerCapture(e.pointerId);});
+  el.addEventListener('pointermove',e=>{if(!towerViewer.drag)return;towerViewer.yaw-=(e.clientX-towerViewer.lastX)*.006;towerViewer.pitch=THREE.MathUtils.clamp(towerViewer.pitch+(e.clientY-towerViewer.lastY)*.004,-.05,1.15);towerViewer.lastX=e.clientX;towerViewer.lastY=e.clientY;applyTowerOrbit();});
+  const end=()=>towerViewer.drag=false;el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+  el.addEventListener('wheel',e=>{e.preventDefault();towerViewer.distance=THREE.MathUtils.clamp(towerViewer.distance*Math.exp(e.deltaY*.001),7,36);applyTowerOrbit();},{passive:false});
+  resizeTower();
+ })().catch(error=>{towerViewer.initPromise=null;if(towerViewer.renderer){try{towerViewer.renderer.dispose();}catch(_){}towerViewer.renderer=null;}throw error;});
+ return towerViewer.initPromise;
+}
+async function loadTowerModel(){await ensureTowerRenderer();const item=interior.building;const url=item?.model||'models/lazurny-5a.glb';interior.totalFloors=item?.fl||22;if(towerViewer.model&&towerViewer.url===url){updateTowerFloorMarker();return;}if(towerViewer.loadingUrl===url)return;towerViewer.loadingUrl=url;towerLoading.style.display='block';towerLoading.textContent='Загружается выбранный корпус…';if(towerViewer.model){towerViewer.scene.remove(towerViewer.model);towerViewer.model=null;}if(towerViewer.marker){towerViewer.scene.remove(towerViewer.marker);towerViewer.marker=null;}if(towerViewer.edges){towerViewer.scene.remove(towerViewer.edges);towerViewer.edges=null;}const loader=new window.GLTFLoader();loader.load(url,gltf=>{if(towerViewer.loadingUrl!==url)return;towerViewer.loadingUrl=null;const model=gltf.scene;polishViewerFacade(model);model.updateMatrixWorld(true);const originalBounds=new THREE.Box3().setFromObject(model);const originalSize=originalBounds.getSize(new THREE.Vector3());const originalCenter=originalBounds.getCenter(new THREE.Vector3());const scale=9.5/Math.max(.001,originalSize.y);model.scale.setScalar(scale);model.position.set(-originalCenter.x*scale,-originalBounds.min.y*scale,-originalCenter.z*scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{if(m.isMeshStandardMaterial||m.isMeshPhysicalMaterial){m.envMapIntensity=1.0;}});}}});model.updateMatrixWorld(true);towerViewer.model=model;towerViewer.url=url;towerViewer.scene.add(model);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());towerViewer.target.set(center.x,size.y*.51,center.z);towerViewer.distance=Math.max(size.y/(2*Math.tan(THREE.MathUtils.degToRad(towerViewer.camera.fov*.5))*0.88),Math.max(size.x,size.z)*2.3+4);towerViewer.pitch=.13;towerViewer.yaw=.75;updateTowerFloorMarker();applyTowerOrbit();towerLoading.style.display='none';},undefined,error=>{if(towerViewer.loadingUrl===url){towerViewer.loadingUrl=null;towerLoading.style.display='block';towerLoading.textContent='Не удалось загрузить модель корпуса. Проверьте, что папка models находится рядом с index.html.';console.error('Tower GLB load failed',error);}});}
+function showTowerView(){interior.activeMode='tower';ivCanvas.style.display='none';towerCanvas.style.display='block';ivTitle.textContent='Башня · исходная 3D-модель корпуса';ivHelp.textContent='Перетащите, чтобы вращать башню · колесо или два пальца — приблизить · световой пояс — выбранный этаж';loadTowerModel().catch(e=>{console.error('Tower WebGPU initialization failed:',e);towerLoading.style.display='block';towerLoading.textContent='Не удалось запустить 3D-башню: '+(e?.message||String(e));});document.querySelectorAll('.iv-actions button').forEach(b=>b.classList.toggle('active',b.dataset.view==='tower'));}
 function showInteriorViews(){interior.activeMode='interior';towerCanvas.style.display='none';ivCanvas.style.display='block';ivTitle.textContent='Квартира · детализированный 3D-интерьер';ivHelp.textContent='Зажмите и двигайте, чтобы осмотреть квартиру · колесо — приблизить · кнопки — ракурсы';resizeInterior();}
-document.querySelectorAll('.iv-actions button').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(b.dataset.view==='tower'){showTowerView();return;}showInteriorViews();setInteriorView(b.dataset.view,true);}));
+document.querySelectorAll('.iv-actions button').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(b.dataset.view==='tower'){showTowerView();return;}showInteriorViews();setInteriorView(b.dataset.view,false);}));
 function closeInterior(){ivRoot.classList.remove('open');ivRoot.setAttribute('aria-hidden','true');cancelAnimationFrame(interior.raf);interior.activeMode='interior';}
 ivClose.addEventListener('click',closeInterior);window.addEventListener('resize',()=>{resizeInterior();resizeTower();});window.addEventListener('keydown',e=>{if(e.key==='Escape')closeInterior();});
 
@@ -1212,7 +1428,7 @@ function tuneMaterialForQuality(material, ultra){
   if(glass){
     const baseOpacity=Number.isFinite(base.opacity)?base.opacity:1;
     material.transparent=true;
-    material.opacity=ultra?Math.max(.24,Math.min(baseOpacity*.92,.44)):baseOpacity;
+    material.opacity=ultra?Math.max(.40,Math.min(baseOpacity*.96,.74)):baseOpacity;
     material.depthWrite=false;
     material.depthTest=true;
   }
@@ -1245,7 +1461,7 @@ function createUltraPipeline(layer){
     renderer.setClearColor(0x000000,0);
     renderer.autoClear=true;
     renderer.shadowMap.enabled=true;
-    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type=THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate=false;
     renderer.localClippingEnabled=true;
 
@@ -1390,7 +1606,7 @@ function createUltraPipeline(layer){
     layer.renderUltraFrame=function(){
       if(!this.ultraRenderer || !this.ultraTarget) return;
       const rect=this.map.getContainer().getBoundingClientRect();
-      const ratio=Math.min(Math.max(window.devicePixelRatio||1,1),2.4);
+      const ratio=Math.min(Math.max(window.devicePixelRatio||1,1),window.innerWidth<760?1.35:1.85);
       const width=Math.max(2,Math.round(rect.width*ratio));
       const height=Math.max(2,Math.round(rect.height*ratio));
       if(width!==this.ultraSize.width || height!==this.ultraSize.height || ratio!==this.ultraSize.ratio){
@@ -1506,7 +1722,7 @@ function applyVisualMode(layer){
   if(layer.ultraCanvas) layer.ultraCanvas.style.display=ultra?'block':'none';
   if(layer.ultraRenderer){
     layer.ultraRenderer.shadowMap.enabled=ultra;
-    layer.ultraRenderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    layer.ultraRenderer.shadowMap.type=THREE.PCFShadowMap;
     layer.ultraRenderer.shadowMap.autoUpdate=false;
     layer.ultraRenderer.shadowMap.needsUpdate=true;
     if(layer.ultraPostMaterial){
@@ -1656,7 +1872,7 @@ function addThreeTowers(){
       this.stoneBumpTexture.magFilter = THREE.LinearFilter;
 
       const envLoader = new THREE.TextureLoader();
-      envLoader.load('/assets/karta-urban-env.jpg', texture => {
+      envLoader.load('textures/astana_waterfront_panorama.jpg', texture => {
         texture.mapping = THREE.EquirectangularReflectionMapping;
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
@@ -1722,7 +1938,7 @@ function addThreeTowers(){
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.10;
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
       // Buildings and lights are static: calculate the shadow map only when a
       // model is added, rather than every frame on the integrated Intel GPU.
       this.renderer.shadowMap.autoUpdate = false;
@@ -1848,37 +2064,30 @@ function addThreeTowers(){
                 const metalLike = /alumin|anodis|metal|champagne|satin|steel/.test(materialName);
                 const railLike = /rail|balustrade/.test(materialName);
                 if (glassLike) {
-                  // Upgrade GLTF glass to a clear-coated physical surface.
-                  // Main front/rear curtain walls and balcony rails use BLEND;
-                  // side windows remain opaque reflective glazing for stable
-                  // depth sorting on the shared MapLibre WebGL context.
+                  // Clone the GLTF material instead of rebuilding it: this preserves
+                  // all imported maps (base colour, alpha, normal, AO, roughness,
+                  // metallic, emissive) and any authored UV/channel settings.
                   const curtainWall = /curtainwall/.test(materialName);
                   const balconyGlass = /balcony safety|balustrade|railing/.test(materialName) || railLike;
-                  const glassTint = source.color
-                    ? source.color.clone().lerp(new THREE.Color(0x91aab8), 0.76)
-                    : new THREE.Color(0x91aab8);
-                  const glassOpacity = balconyGlass ? 0.32 : curtainWall ? 0.58 : 0.48;
-                  const glass = new THREE.MeshPhysicalMaterial({
-                    name: source.name,
-                    color: glassTint,
-                    map: source.map || null,
-                    normalMap: source.normalMap || null,
-                    roughnessMap: source.roughnessMap || null,
-                    metalnessMap: source.metalnessMap || null,
-                    metalness: 0.025,
-                    roughness: balconyGlass ? 0.20 : Math.max(0.14, Math.min(source.roughness ?? 0.18, 0.24)),
-                    clearcoat: 0.72,
-                    clearcoatRoughness: 0.11,
-                    reflectivity: 0.58,
-                    ior: 1.50,
-                    transparent: true,
-                    opacity: glassOpacity,
-                    depthWrite: false,
-                    depthTest: true,
-                    side: THREE.DoubleSide
-                  });
-                  glass.envMapIntensity = balconyGlass ? 0.72 : 1.08;
-                  glass.alphaTest = 0;
+                  const glass = source.clone();
+                  if (glass.color) {
+                    const tint = glass.color.clone().lerp(new THREE.Color(0x71899a), 0.22);
+                    glass.color.copy(tint);
+                  }
+                  glass.roughness = balconyGlass ? 0.22 : Math.max(0.13, Math.min(source.roughness ?? 0.20, 0.24));
+                  glass.metalness = Math.min(source.metalness ?? 0.03, 0.06);
+                  if ('clearcoat' in glass) glass.clearcoat = Math.max(source.clearcoat ?? 0, 0.72);
+                  if ('clearcoatRoughness' in glass) glass.clearcoatRoughness = 0.10;
+                  if ('reflectivity' in glass) glass.reflectivity = 0.62;
+                  glass.envMapIntensity = balconyGlass ? 0.78 : 1.12;
+                  // Keep some translucency, but avoid the washed-out double-layer glass
+                  // that made the whole facade look like a transparent toy shell.
+                  glass.transparent = true;
+                  glass.opacity = balconyGlass ? 0.40 : (curtainWall ? 0.68 : 0.58);
+                  glass.depthWrite = false;
+                  glass.depthTest = true;
+                  glass.side = THREE.DoubleSide;
+                  glass.alphaTest = source.alphaTest || 0;
                   glass.needsUpdate = true;
                   return glass;
                 }
@@ -1895,20 +2104,20 @@ function addThreeTowers(){
                 mat.side = THREE.DoubleSide;
                 if(mat.color && !metalLike){
                   // The photographed limestone is warm ivory, not pure white.
-                  mat.color.multiplyScalar(0.88);
+                  mat.color.multiplyScalar(0.92);
                 }
                 mat.depthTest = true;
                 mat.transparent = false;
                 mat.opacity = 1;
                 mat.depthWrite = true;
                 if ('roughness' in mat) {
-                  mat.roughness = metalLike ? 0.27 : Math.max(0.66, mat.roughness ?? 0.72);
+                  mat.roughness = metalLike ? Math.max(0.22, Math.min(0.36, mat.roughness ?? 0.28)) : Math.max(0.50, Math.min(0.86, mat.roughness ?? 0.72));
                 }
                 if ('metalness' in mat) {
-                  mat.metalness = metalLike ? 0.38 : Math.min(mat.metalness ?? 0.02, 0.025);
+                  mat.metalness = metalLike ? 0.44 : Math.min(mat.metalness ?? 0.02, 0.035);
                 }
                 if ('envMapIntensity' in mat || mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
-                  mat.envMapIntensity = metalLike ? 0.92 : 0.42;
+                  mat.envMapIntensity = metalLike ? 1.04 : 0.62;
                 }
                 mat.needsUpdate = true;
                 return mat;
