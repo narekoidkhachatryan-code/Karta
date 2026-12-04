@@ -146,11 +146,11 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.187.0/src/Three.WebGPU.js",
-    "three/webgpu": "https://unpkg.com/three@0.187.0/src/Three.WebGPU.js",
-    "three/tsl": "https://unpkg.com/three@0.187.0/src/Three.TSL.js",
-    "three/webgl-renderer": "https://unpkg.com/three@0.187.0/src/renderers/WebGLRenderer.js",
-    "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+    "three/webgl-renderer": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
   }
 }
 </script>
@@ -186,7 +186,7 @@ button:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
   } catch (error) {
     window.__kartaThreeStatus = 'error';
     window.__kartaThreeError = error?.message || String(error);
-    console.error('Karta 3D engine failed to load:', error);
+    console.error('Karta 3D engine failed to load from jsDelivr build modules:', error);
     window.dispatchEvent(new Event('karta-three-failed'));
   }
 })();
@@ -349,8 +349,7 @@ function kartaAssetURL(path){
 const kartaMissingSpriteIds=new Set();
 map.on('styleimagemissing',event=>{
   const id=event?.id;
-  if(!id || kartaMissingSpriteIds.has(id) || map.hasImage(id)) return;
-  kartaMissingSpriteIds.add(id);
+  if(!id || map.hasImage(id) || kartaMissingSpriteIds.has(id)) return;
   try{
     const canvas=document.createElement('canvas');canvas.width=48;canvas.height=48;
     const ctx=canvas.getContext('2d');if(!ctx)return;
@@ -365,17 +364,29 @@ map.on('styleimagemissing',event=>{
       line([[20,13],[27,13],[31,20]]);line([[31,20],[27,18],[29,24]]);line([[32,28],[28,34],[20,34]]);line([[20,34],[22,29],[16,31]]);line([[16,27],[13,21],[17,15]]);line([[17,15],[18,21],[22,18]]);
     }else if(id==='bicycle_parking'){
       ctx.beginPath();ctx.arc(15,29,6,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(33,29,6,0,Math.PI*2);ctx.stroke();line([[15,29],[21,19],[27,29],[15,29],[24,29],[33,29],[27,18],[31,18]]);
-    }else if(id==='water_park'){
+    }else if(id==='water_park' || id==='swimming_pool'){
       line([[12,20],[18,17],[24,20],[30,17],[36,20]]);line([[12,27],[18,24],[24,27],[30,24],[36,27]]);line([[12,34],[18,31],[24,34],[30,31],[36,34]]);
     }else if(id==='ferry_terminal'){
       line([[13,27],[35,27],[31,33],[18,33],[13,27]]);line([[20,27],[20,17],[29,17],[29,27]]);line([[24,17],[24,13]]);
     }else if(id==='theme_park'){
       const cx=24,cy=24,r1=12,r2=5;ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?r2:r1,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.closePath();ctx.fillStyle='#59666d';ctx.fill();
+    }else if(id==='office'){
+      ctx.strokeRect(14,12,20,25);line([[20,18],[20,22]]);line([[28,18],[28,22]]);line([[20,28],[20,32]]);line([[28,28],[28,32]]);
+    }else if(id==='atm'){
+      ctx.strokeRect(14,12,20,25);line([[18,18],[30,18]]);ctx.strokeRect(18,23,12,7);
+    }else if(id==='gate'){
+      line([[13,36],[13,15],[35,15],[35,36]]);line([[18,20],[18,34]]);line([[24,20],[24,34]]);line([[30,20],[30,34]]);
+    }else if(id==='sports_centre'){
+      ctx.strokeRect(12,15,24,18);line([[24,15],[24,33]]);ctx.beginPath();ctx.arc(24,24,5,0,Math.PI*2);ctx.stroke();
     }else{
+      // Generic POI glyph keeps unsupported sprite names from breaking style layout.
       ctx.beginPath();ctx.arc(24,24,5,0,Math.PI*2);ctx.fillStyle='#59666d';ctx.fill();
     }
-    map.addImage(id,canvas,{pixelRatio:2});
-  }catch(error){console.debug('Optional map sprite fallback skipped:',id,error);}
+    // MapLibre accepts ImageData consistently across browsers; a canvas element
+    // is not accepted by every MapLibre/browser combination.
+    map.addImage(id,ctx.getImageData(0,0,48,48),{pixelRatio:2});
+    kartaMissingSpriteIds.add(id);
+  }catch(error){console.warn('Optional map sprite fallback could not be registered:',id,error);}
 });
 
 let selId='',show={free:1,res:1,sold:1},statusVisible=false,WIN={on:false},isNight=false;
